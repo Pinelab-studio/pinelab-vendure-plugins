@@ -1,3 +1,7 @@
+# 2.3.1 (2026-12-04)
+
+- Deprecated in favor of [@pinelab/vendure-plugin-order-integration](https://www.npmjs.com/package/@pinelab/vendure-plugin-order-integration).
+
 # 2.3.0 (2026-10-25)
 
 - The `fulfillSettledOrdersTask` only fulfills orders that have been synced to SendCloud. Orders that failed to sync stay in their current state, so they can be modified and synced again.

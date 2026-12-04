@@ -1,5 +1,7 @@
 # Vendure SendCloud plugin
 
+> **Deprecated, use https://www.npmjs.com/package/@pinelab/vendure-plugin-order-integration**
+
 [Official documentation here](https://engineering.pinelab.studio/plugin/vendure-plugin-sendcloud)
 
 This plugin syncs orders to the SendCloud fulfillment platform.
