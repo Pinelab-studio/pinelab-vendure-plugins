@@ -31,6 +31,9 @@ jobs:
           TRIGGER_ALL=$(echo "$CHANGED" | grep -qE '^package\.json$|^packages/test/|^packages/util/' && echo 1 || echo 0)
           dirs="[]"
           for pkg in packages/*/; do
+            if [ ! -d "${pkg}src" ]; then
+              continue
+            fi
             if [ "$TRIGGER_ALL" = 1 ] || echo "$CHANGED" | grep -q "^${pkg}"; then
               dirs=$(echo "$dirs" | jq -c --arg p "$pkg" '. + [$p]')
             fi
@@ -42,6 +45,7 @@ jobs:
           echo '${{ steps.dirs.outputs.dirs }}' | jq -r '.[]'
   test:
     needs: collect_dirs
+    if: ${{ needs.collect_dirs.outputs.dirs != '[]' }}
     name: ${{ matrix.package }}
     runs-on: ubuntu-latest
     defaults:

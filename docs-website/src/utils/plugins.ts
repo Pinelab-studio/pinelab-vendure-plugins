@@ -60,7 +60,10 @@ export async function getPlugins() {
           version: string;
           keywords?: string[];
         };
-        const sourceFiles = await readdir(new URL('src/', base));
+        const packageFiles = await readdir(base);
+        const sourceFiles = packageFiles.includes('src')
+          ? await readdir(new URL('src/', base))
+          : [];
         const pluginFile = sourceFiles.find((file) =>
           file.endsWith('.plugin.ts'),
         );
