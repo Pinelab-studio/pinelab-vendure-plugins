@@ -97,41 +97,38 @@ export class PresetService implements OnApplicationBootstrap {
       const localFile = await this.strategy.downloadRemoteToLocalTmpFile(
         asset.preview,
       );
-      const originalSizeInKB = (asset.fileSize / 1024).toFixed(1);
+      try {
+        const originalSizeInKB = (asset.fileSize / 1024).toFixed(1);
+        const presetUrls: Record<string, string> = {};
 
-      const presetUrls: Record<string, string> = {};
-
-      // Iterate over each preset configuration
-      for (const [presetName, { extension, generateFn }] of Object.entries(
-        this.config.presets,
-      )) {
-        const buffer = await generateFn(sharp(localFile));
-        // Create a preset file name like "presets/1c/myimage_123_thumbnail.webp"
-        // eslint-disable-next-line @typescript-eslint/no-base-to-string
-        const presetFileName = this.createPresetFileName(
-          asset.source,
-          presetName,
-          extension,
-        );
-        await this.strategy.writeFileFromBuffer(presetFileName, buffer);
-        // Set preset in custom fields object
-        presetUrls[presetName] = presetFileName;
-        // Log the processed preset name
-        const sizeInKB = (buffer.length / 1024).toFixed(1);
-        Logger.info(
-          `Generated preset '${presetName}' for asset ${asset.id}: ${originalSizeInKB}KB > ${sizeInKB}KB`,
-          loggerCtx,
-        );
+        // Iterate over each preset configuration
+        for (const [presetName, { extension, generateFn }] of Object.entries(
+          this.config.presets,
+        )) {
+          const buffer = await generateFn(sharp(localFile));
+          const presetFileName = this.createPresetFileName(
+            asset.source,
+            presetName,
+            extension,
+          );
+          await this.strategy.writeFileFromBuffer(presetFileName, buffer);
+          presetUrls[presetName] = presetFileName;
+          const sizeInKB = (buffer.length / 1024).toFixed(1);
+          Logger.info(
+            `Generated preset '${presetName}' for asset ${asset.id}: ${originalSizeInKB}KB > ${sizeInKB}KB`,
+            loggerCtx,
+          );
+        }
+        await this.assetService.update(ctx, {
+          id: assetId,
+          customFields: {
+            presets: JSON.stringify(presetUrls),
+          },
+        });
+        Logger.info(`Saved presets for asset ${asset.id}`, loggerCtx);
+      } finally {
+        await fs.unlink(localFile);
       }
-      await this.assetService.update(ctx, {
-        id: assetId,
-        customFields: {
-          presets: JSON.stringify(presetUrls),
-        },
-      });
-      Logger.info(`Saved presets for asset ${asset.id}`, loggerCtx);
-      // Clean up the local file
-      await fs.unlink(localFile);
     }
   }
 

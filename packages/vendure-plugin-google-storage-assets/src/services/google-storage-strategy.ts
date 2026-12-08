@@ -59,7 +59,11 @@ export class GoogleStorageStrategy implements AssetStorageStrategy {
 
   async readFileToBuffer(identifier: string): Promise<Buffer> {
     const tmpFile = await this.downloadRemoteToLocalTmpFile(identifier);
-    return fs.readFileSync(tmpFile);
+    try {
+      return await fs.promises.readFile(tmpFile);
+    } finally {
+      await fs.promises.unlink(tmpFile);
+    }
   }
 
   // eslint-disable-next-line @typescript-eslint/require-await -- parent interface requires promise
@@ -74,11 +78,7 @@ export class GoogleStorageStrategy implements AssetStorageStrategy {
   }
 
   async writeFileFromBuffer(fileName: string, data: Buffer): Promise<string> {
-    const tmpFile = tmp.fileSync();
-    fs.writeFileSync(tmpFile.name, data);
-    await this.storage.bucket(this.bucketName).upload(tmpFile.name, {
-      destination: fileName,
-    });
+    await this.storage.bucket(this.bucketName).file(fileName).save(data);
     return fileName;
   }
 
@@ -105,11 +105,17 @@ export class GoogleStorageStrategy implements AssetStorageStrategy {
     if (identifier?.startsWith('/')) {
       identifier = identifier.replace('/', '');
     }
-    const tmpFile = tmp.fileSync();
-    await this.storage
-      .bucket(this.bucketName)
-      .file(identifier)
-      .download({ destination: tmpFile.name });
-    return tmpFile.name;
+    // The caller owns the downloaded file; do not retain a descriptor or cleanup callback.
+    const tmpFile = tmp.fileSync({ discardDescriptor: true, keep: true });
+    try {
+      await this.storage
+        .bucket(this.bucketName)
+        .file(identifier)
+        .download({ destination: tmpFile.name });
+      return tmpFile.name;
+    } catch (error) {
+      tmpFile.removeCallback();
+      throw error;
+    }
   }
 }
