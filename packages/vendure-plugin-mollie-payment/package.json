@@ -1,6 +1,6 @@
 {
   "name": "@pinelab/vendure-plugin-mollie-payment",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "Vendure plugin for accepting payments through Mollie",
   "license": "MIT",
   "main": "lib/index.js",

@@ -62,6 +62,7 @@ import {
   addManualPayment,
   createFixedDiscountCoupon,
   createFreeShippingCoupon,
+  proceedToArrangingPayment,
   refundOrderLine,
   setShipping,
   testPaymentEligibilityChecker,
@@ -109,22 +110,6 @@ describe('Mollie payments', () => {
         take: 2,
       },
     }));
-  }, TEST_SETUP_TIMEOUT_MS);
-
-  afterAll(async () => {
-    await server.destroy();
-  });
-
-  afterEach(() => {
-    nock.cleanAll();
-  });
-
-  it('Should start successfully', () => {
-    expect(started).toEqual(true);
-    expect(customers).toHaveLength(2);
-  });
-
-  it('Should create a Mollie paymentMethod', async () => {
     const { createPaymentMethod } = await adminClient.query(
       createPaymentMethodDocument,
       {
@@ -153,6 +138,19 @@ describe('Mollie payments', () => {
       },
     );
     expect(createPaymentMethod.code).toBe(mollieMockData.methodCode);
+  }, TEST_SETUP_TIMEOUT_MS);
+
+  afterAll(async () => {
+    await server.destroy();
+  });
+
+  afterEach(() => {
+    nock.cleanAll();
+  });
+
+  it('Should start successfully', () => {
+    expect(started).toEqual(true);
+    expect(customers).toHaveLength(2);
   });
 
   describe('Payment intent creation', () => {
@@ -492,22 +490,16 @@ describe('Mollie payments', () => {
           orderPlacedEvent = event;
         });
       nock('https://api.mollie.com/')
-        .get(`/v2/payments/${mollieMockData.molliePaymentResponse.id}`)
+        .get('/v2/payments/tr_outstandingPayment')
         .reply(200, {
           ...mollieMockData.molliePaymentResponse,
+          id: 'tr_outstandingPayment',
           // Add a payment of remaining 1089.90
           amount: { value: '1089.90', currency: 'EUR' }, // 1109.90 minus the previously paid 20.00 = 1089.90
           description: order.code,
           status: OrderStatus.paid,
         });
-      await fetch(
-        `http://localhost:${serverPort}/payments/mollie/${E2E_DEFAULT_CHANNEL_TOKEN}/1`,
-        {
-          method: 'post',
-          body: JSON.stringify({ id: mollieMockData.molliePaymentResponse.id }),
-          headers: { 'Content-Type': 'application/json' },
-        },
-      );
+      await sendWebhook('tr_outstandingPayment');
       await shopClient.asUserWithCredentials(customers[0].emailAddress, 'test');
       const { orderByCode } = await shopClient.query(getOrderByCodeDocument, {
         code: order.code,
@@ -515,6 +507,19 @@ describe('Mollie payments', () => {
       // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
       order = orderByCode!;
       expect(order.state).toBe('PaymentSettled');
+      expect(order.payments).toHaveLength(3);
+      expect(order.payments).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            transactionId: mollieMockData.molliePaymentResponse.id,
+            amount: 2000,
+          }),
+          expect.objectContaining({
+            transactionId: 'tr_outstandingPayment',
+            amount: 108990,
+          }),
+        ]),
+      );
     });
 
     it('Should log error when order is paid again with a another payment', async () => {
@@ -581,7 +586,9 @@ describe('Mollie payments', () => {
         order.lines[0].id,
         1,
         // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-        order!.payments![1].id,
+        order.payments!.find(
+          (p) => p.transactionId === mollieMockData.molliePaymentResponse.id,
+        )!.id,
         SURCHARGE_AMOUNT,
       );
       expect(refund.state).toBe('Failed');
@@ -590,10 +597,13 @@ describe('Mollie payments', () => {
     it('Should successfully refund the Mollie payment', async () => {
       let mollieRequest: any;
       nock('https://api.mollie.com/')
-        .get(`/v2/payments/${mollieMockData.molliePaymentResponse.id}`)
-        .reply(200, mollieMockData.molliePaymentResponse);
+        .get('/v2/payments/tr_outstandingPayment')
+        .reply(200, {
+          ...mollieMockData.molliePaymentResponse,
+          id: 'tr_outstandingPayment',
+        });
       nock('https://api.mollie.com/')
-        .post('/v2/payments/tr_mockPayment/refunds', (body) => {
+        .post('/v2/payments/tr_outstandingPayment/refunds', (body) => {
           mollieRequest = body;
           return true;
         })
@@ -603,7 +613,9 @@ describe('Mollie payments', () => {
         order.lines[0].id,
         10,
         // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-        order.payments!.find((p) => p.amount === 108990)!.id,
+        order.payments!.find(
+          (p) => p.transactionId === 'tr_outstandingPayment',
+        )!.id,
         SURCHARGE_AMOUNT,
       );
       expect(mollieRequest?.amount.value).toBe('999.90'); // Only refund mollie amount, not the gift card
@@ -819,22 +831,13 @@ describe('Mollie payments', () => {
     });
 
     it('Should authorize payment with immediateCapture = false', async () => {
-      nock('https://api.mollie.com/')
-        .get(`/v2/payments/${mollieMockData.molliePaymentResponse.id}`)
-        .reply(200, {
-          ...mollieMockData.molliePaymentResponse,
-          amount: { value: '3127.60', currency: 'EUR' },
-          description: order.code,
-          status: OrderStatus.authorized,
-        });
-      await fetch(
-        `http://localhost:${serverPort}/payments/mollie/${E2E_DEFAULT_CHANNEL_TOKEN}/1`,
-        {
-          method: 'post',
-          body: JSON.stringify({ id: mollieMockData.molliePaymentResponse.id }),
-          headers: { 'Content-Type': 'application/json' },
-        },
+      mockPaymentStatus(
+        order.code,
+        'tr_manualCapture',
+        '3127.60',
+        OrderStatus.authorized,
       );
+      expect((await sendWebhook('tr_manualCapture')).ok).toBe(true);
       const { orderByCode } = await shopClient.query(getOrderByCodeDocument, {
         code: order.code,
       });
@@ -843,19 +846,16 @@ describe('Mollie payments', () => {
     });
 
     it('Should settle payment via settlePayment mutation', async () => {
-      // Mock the getOrder Mollie call
-      nock('https://api.mollie.com/')
-        .get(`/v2/payments/${mollieMockData.molliePaymentResponse.id}`)
-        .reply(200, {
-          ...mollieMockData.molliePaymentResponse,
-          description: order.code,
-          status: OrderStatus.authorized,
-          amount: { value: '3127.60', currency: 'EUR' },
-        });
+      mockPaymentStatus(
+        order.code,
+        'tr_manualCapture',
+        '3127.60',
+        OrderStatus.authorized,
+      );
       // Mock the createCapture call
       let createCaptureRequest: any;
       nock('https://api.mollie.com/')
-        .post(`/v2/payments/tr_mockPayment/captures`, (body) => {
+        .post('/v2/payments/tr_manualCapture/captures', (body) => {
           createCaptureRequest = body;
           return true;
         })
@@ -866,7 +866,7 @@ describe('Mollie payments', () => {
         });
       // Mock the getCapture call
       nock('https://api.mollie.com/')
-        .get(`/v2/payments/tr_mockPayment/captures/cpt_mockCapture`)
+        .get('/v2/payments/tr_manualCapture/captures/cpt_mockCapture')
         .reply(200, {
           status: 'succeeded',
           id: 'cpt_mockCapture',
@@ -1000,6 +1000,8 @@ describe('Mollie payments', () => {
 
       // Instead of receiving a webhook, we make Vendure fetch payments from Mollie manually and update the order status accordingly
       it('Syncs status based on Mollie payment', async () => {
+        const transactionId =
+          api === 'Shop API' ? 'tr_syncShop' : 'tr_syncAdmin';
         // Mock the payments list endpoint (used by iterator to find payments for the order)
         nock('https://api.mollie.com/')
           .get('/v2/payments')
@@ -1010,7 +1012,7 @@ describe('Mollie payments', () => {
               payments: [
                 {
                   ...mollieMockData.molliePaymentResponse,
-                  id: 'tr_syncTestPayment',
+                  id: transactionId,
                   description: order.code,
                   status: OrderStatus.paid,
                 },
@@ -1025,10 +1027,10 @@ describe('Mollie payments', () => {
           });
         // Mock the individual payment GET endpoint (used by handleMolliePaymentStatus to get the payment details)
         nock('https://api.mollie.com/')
-          .get('/v2/payments/tr_syncTestPayment')
+          .get(`/v2/payments/${transactionId}`)
           .reply(200, {
             ...mollieMockData.molliePaymentResponse,
-            id: 'tr_syncTestPayment',
+            id: transactionId,
             description: order.code,
             status: OrderStatus.paid,
             amount: { value: '3127.60', currency: 'EUR' },
@@ -1046,7 +1048,275 @@ describe('Mollie payments', () => {
       });
     },
   );
+
+  describe('Repeated payment status updates', () => {
+    let paymentOrder: FragmentOf<typeof testOrderFragment>;
+
+    beforeEach(async () => {
+      await shopClient.asUserWithCredentials(customers[1].emailAddress, 'test');
+      const { addItemToOrder } = await shopClient.query(
+        addItemToOrderDocument,
+        {
+          productVariantId: 'T_1',
+          quantity: 2,
+        },
+      );
+      paymentOrder = addItemToOrder as FragmentOf<typeof testOrderFragment>;
+      await setShipping(shopClient);
+    });
+
+    afterEach(async () => {
+      await adminClient.query(cancelOrderDocument, {
+        input: { orderId: paymentOrder.id },
+      });
+    });
+
+    it('Records a repeated partial payment webhook only once', async () => {
+      const transactionId = 'tr_repeatedPartial';
+      mockPaymentStatus(
+        paymentOrder.code,
+        transactionId,
+        '20.00',
+        OrderStatus.paid,
+        2,
+      );
+      expect((await sendWebhook(transactionId)).ok).toBe(true);
+      expect((await sendWebhook(transactionId)).ok).toBe(true);
+      const { order: updatedOrder } = await adminClient.query(
+        getOrderPaymentsDocument,
+        {
+          id: paymentOrder.id,
+        },
+      );
+      expect(updatedOrder.state).toBe('ArrangingPayment');
+      expect(updatedOrder.payments).toEqual([
+        expect.objectContaining({
+          transactionId,
+          amount: 2000,
+          state: 'Settled',
+        }),
+      ]);
+    });
+
+    it('Records distinct partial payments and settles the remaining balance', async () => {
+      mockPaymentStatus(
+        paymentOrder.code,
+        'tr_firstPartial',
+        '20.00',
+        OrderStatus.paid,
+      );
+      expect((await sendWebhook('tr_firstPartial')).ok).toBe(true);
+      mockPaymentStatus(
+        paymentOrder.code,
+        'tr_secondPartial',
+        '3107.60',
+        OrderStatus.paid,
+      );
+      expect((await sendWebhook('tr_secondPartial')).ok).toBe(true);
+      const { order: updatedOrder } = await adminClient.query(
+        getOrderPaymentsDocument,
+        { id: paymentOrder.id },
+      );
+      expect(updatedOrder.state).toBe('PaymentSettled');
+      expect(updatedOrder.totalWithTax).toBe(312760);
+      expect(updatedOrder.payments).toHaveLength(2);
+      expect(updatedOrder.payments).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            transactionId: 'tr_firstPartial',
+            amount: 2000,
+            state: 'Settled',
+          }),
+          expect.objectContaining({
+            transactionId: 'tr_secondPartial',
+            amount: 310760,
+            state: 'Settled',
+          }),
+        ]),
+      );
+    });
+
+    it('Records concurrent duplicate partial payment webhooks only once', async () => {
+      await proceedToArrangingPayment(shopClient);
+      const transactionId = 'tr_concurrentPartial';
+      mockPaymentStatus(
+        paymentOrder.code,
+        transactionId,
+        '20.00',
+        OrderStatus.paid,
+        2,
+      );
+      const responses = await Promise.all([
+        sendWebhook(transactionId),
+        sendWebhook(transactionId),
+      ]);
+      expect(responses.map((response) => response.status)).toEqual([201, 201]);
+      const { order: updatedOrder } = await adminClient.query(
+        getOrderPaymentsDocument,
+        {
+          id: paymentOrder.id,
+        },
+      );
+      expect(updatedOrder.state).toBe('ArrangingPayment');
+      expect(updatedOrder.payments).toEqual([
+        expect.objectContaining({
+          transactionId,
+          amount: 2000,
+          state: 'Settled',
+        }),
+      ]);
+    });
+
+    it('Does not record a partial payment again when synced manually', async () => {
+      const transactionId = 'tr_syncedPartial';
+      mockPaymentStatus(
+        paymentOrder.code,
+        transactionId,
+        '20.00',
+        OrderStatus.paid,
+        2,
+      );
+      expect((await sendWebhook(transactionId)).ok).toBe(true);
+      nock('https://api.mollie.com/')
+        .get('/v2/payments')
+        .query(true)
+        .reply(200, {
+          count: 1,
+          _embedded: {
+            payments: [
+              {
+                ...mollieMockData.molliePaymentResponse,
+                id: transactionId,
+                description: paymentOrder.code,
+                status: OrderStatus.paid,
+              },
+            ],
+          },
+          _links: { self: { href: 'https://api.mollie.com/v2/payments' } },
+        });
+      await adminClient.query(syncMolliePaymentStatusDocument, {
+        orderCode: paymentOrder.code,
+      });
+      const { order: updatedOrder } = await adminClient.query(
+        getOrderPaymentsDocument,
+        {
+          id: paymentOrder.id,
+        },
+      );
+      expect(updatedOrder.payments).toEqual([
+        expect.objectContaining({
+          transactionId,
+          amount: 2000,
+          state: 'Settled',
+        }),
+      ]);
+    });
+
+    it.each([
+      {
+        transactionId: 'tr_capturedFullPayment',
+        value: '3127.60',
+        amount: 312760,
+        authorizedState: 'PaymentAuthorized',
+        capturedState: 'PaymentSettled',
+      },
+      {
+        transactionId: 'tr_capturedPartialPayment',
+        value: '20.00',
+        amount: 2000,
+        authorizedState: 'ArrangingPayment',
+        capturedState: 'ArrangingPayment',
+      },
+    ])(
+      'Settles the existing authorized payment when Mollie reports it captured ($transactionId)',
+      async ({
+        transactionId,
+        value,
+        amount,
+        authorizedState,
+        capturedState,
+      }) => {
+        mockPaymentStatus(
+          paymentOrder.code,
+          transactionId,
+          value,
+          OrderStatus.authorized,
+          2,
+        );
+        expect((await sendWebhook(transactionId)).ok).toBe(true);
+        const { order: authorizedOrder } = await adminClient.query(
+          getOrderPaymentsDocument,
+          {
+            id: paymentOrder.id,
+          },
+        );
+        expect(authorizedOrder.state).toBe(authorizedState);
+        expect(authorizedOrder.payments).toEqual([
+          expect.objectContaining({
+            transactionId,
+            amount,
+            state: 'Authorized',
+          }),
+        ]);
+        expect((await sendWebhook(transactionId)).ok).toBe(true);
+        mockPaymentStatus(
+          paymentOrder.code,
+          transactionId,
+          value,
+          OrderStatus.paid,
+          3,
+        );
+        expect((await sendWebhook(transactionId)).ok).toBe(true);
+        expect((await sendWebhook(transactionId)).ok).toBe(true);
+        const { order: capturedOrder } = await adminClient.query(
+          getOrderPaymentsDocument,
+          {
+            id: paymentOrder.id,
+          },
+        );
+        expect(capturedOrder.state).toBe(capturedState);
+        expect(capturedOrder.payments).toEqual([
+          expect.objectContaining({
+            id: authorizedOrder.payments[0].id,
+            transactionId,
+            amount,
+            state: 'Settled',
+          }),
+        ]);
+      },
+    );
+  });
 });
+
+function sendWebhook(transactionId: string) {
+  return fetch(
+    `http://localhost:${serverPort}/payments/mollie/${E2E_DEFAULT_CHANNEL_TOKEN}/1`,
+    {
+      method: 'post',
+      body: JSON.stringify({ id: transactionId }),
+      headers: { 'Content-Type': 'application/json' },
+    },
+  );
+}
+
+function mockPaymentStatus(
+  orderCode: string,
+  transactionId: string,
+  amount: string,
+  status: OrderStatus,
+  times = 1,
+) {
+  return nock('https://api.mollie.com/')
+    .get(`/v2/payments/${transactionId}`)
+    .times(times)
+    .reply(200, {
+      ...mollieMockData.molliePaymentResponse,
+      id: transactionId,
+      amount: { value: amount, currency: 'EUR' },
+      description: orderCode,
+      status,
+    });
+}
 
 const cancelOrderDocument = gql`
     mutation CancelOrder($input: CancelOrderInput!) {

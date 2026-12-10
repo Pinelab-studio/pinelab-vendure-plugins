@@ -3,8 +3,6 @@
 Plugin to enable payments through the [Mollie platform](https://docs.mollie.com/).
 This plugin uses the Order API from Mollie, not the Payments API.
 
-Originally developed by Vendure GmbH and the contributors to the [Vendure community Mollie plugin](https://github.com/vendurehq/community-plugins/tree/main/packages/mollie-plugin).
-
 ## Requirements
 
 1. You will need to create a Mollie account and get your api key from the Mollie dashboard.

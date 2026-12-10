@@ -4,7 +4,6 @@ import {
   LanguageCode,
   Logger,
   RequestContext,
-  Transaction,
 } from '@vendure/core';
 import { Request } from 'express';
 
@@ -21,7 +20,6 @@ export class MollieController {
   ) {}
 
   @Post('mollie/:channelToken/:paymentMethodId')
-  @Transaction()
   async webhook(
     @Param('channelToken') channelToken: string,
     @Param('paymentMethodId') paymentMethodId: string,

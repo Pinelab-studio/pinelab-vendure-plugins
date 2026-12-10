@@ -3,6 +3,11 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# 1.0.6 (2026-12-10)
+
+- Prevent duplicate Mollie payments from repeated or concurrent webhooks and manual status synchronization.
+- Settle existing authorized payments when Mollie reports them as paid, without recording another payment.
+
 # 1.0.5 (2026-12-10)
 
 - Republish via npm OIDC in CI.

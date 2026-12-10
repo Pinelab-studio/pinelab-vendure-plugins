@@ -3,6 +3,7 @@ import createMollieClient, {
   Locale,
   MollieClient,
   PaymentMethod as MollieClientMethod,
+  Payment as MolliePayment,
   PaymentStatus,
 } from '@mollie/api-client';
 import { CreateParameters as CreatePaymentParameters } from '@mollie/api-client/dist/types/binders/payments/parameters';
@@ -212,16 +213,18 @@ export class MollieService {
         languageCode: ctx.languageCode,
         req: ctx.req,
       });
-      await this.addPayment(
-        adminCtx,
-        order,
-        amountToPay,
-        {
-          paymentId: 'Settled without Mollie',
-          method: 'Settled without Mollie',
-        },
-        paymentMethod.code,
-        'Settled',
+      await this.connection.withTransaction(adminCtx, (ctx) =>
+        this.addPayment(
+          ctx,
+          order,
+          amountToPay,
+          {
+            paymentId: 'Settled without Mollie',
+            method: 'Settled without Mollie',
+          },
+          paymentMethod.code,
+          'Settled',
+        ),
       );
       return {
         url: redirectUrl,
@@ -280,7 +283,6 @@ export class MollieService {
   /**
    * Update Vendure payments and order status based on the incoming Mollie payment
    */
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: Preserve the original webhook flow during migration.
   async handleMolliePaymentStatus(
     ctx: RequestContext,
     { paymentMethodId, paymentId }: OrderStatusInput,
@@ -331,7 +333,28 @@ export class MollieService {
       } for channel ${ctx.channel.token} for Mollie payment ${paymentId}`,
       loggerCtx,
     );
-    let order = await this.orderService.findOneByCode(
+    return this.connection.withTransaction(ctx, async (ctx) => {
+      const repository = this.connection.getRepository(ctx, Order);
+      const lock = repository.createQueryBuilder().update();
+      await lock
+        .set({
+          updatedAt: () =>
+            lock.escape(
+              repository.metadata.updateDateColumn?.databaseName ?? 'updatedAt',
+            ),
+        })
+        .where({ code: molliePayment.description })
+        .execute();
+      return this.applyMolliePaymentStatus(ctx, molliePayment, paymentMethod);
+    });
+  }
+
+  private async applyMolliePaymentStatus(
+    ctx: RequestContext,
+    molliePayment: MolliePayment,
+    paymentMethod: PaymentMethod,
+  ): Promise<Order> {
+    const order = await this.orderService.findOneByCode(
       ctx,
       molliePayment.description,
       ['payments'],
@@ -356,15 +379,13 @@ export class MollieService {
     const paymentWithSameTransactionId = order.payments.find(
       (p) => p.transactionId === molliePayment.id,
     );
-    if (order.orderPlacedAt) {
-      if (!paymentWithSameTransactionId) {
-        // The order is paid for again, with another transaction ID. This means the customer paid twice
-        Logger.error(
-          `Order '${order.code}' is already paid. Mollie payment '${molliePayment.id}' should be refunded.`,
-          loggerCtx,
-        );
-        return order;
-      }
+    if (order.orderPlacedAt && !paymentWithSameTransactionId) {
+      // The order is paid for again, with another transaction ID. This means the customer paid twice
+      Logger.error(
+        `Order '${order.code}' is already paid. Mollie payment '${molliePayment.id}' should be refunded.`,
+        loggerCtx,
+      );
+      return order;
     }
     if (
       order.state === 'Cancelled' &&
@@ -384,6 +405,16 @@ export class MollieService {
       );
       return order;
     }
+    if (paymentWithSameTransactionId) {
+      if (
+        paymentWithSameTransactionId.state === 'Authorized' &&
+        molliePayment.status === PaymentStatus.paid
+      ) {
+        await this.settleExistingPayment(ctx, order, molliePayment.id);
+        return await assertFound(this.orderService.findOne(ctx, order.id));
+      }
+      return order;
+    }
     const amount = amountToCents(
       molliePayment.amount,
       getMoneyPrecision(this.configService),
@@ -397,14 +428,6 @@ export class MollieService {
       authorizedAt: molliePayment.authorizedAt,
       paidAt: molliePayment.paidAt,
     };
-    if (
-      order.state === 'PaymentAuthorized' &&
-      molliePayment.status === PaymentStatus.paid
-    ) {
-      // If our order is in PaymentAuthorized state, it means a 2 step payment was used (E.g. a pay-later method like Klarna)
-      await this.settleExistingPayment(ctx, order, molliePayment.id);
-      return await this.orderService.findOne(ctx, order.id);
-    }
     if (molliePayment.status === PaymentStatus.paid) {
       await this.addPayment(
         ctx,
@@ -414,14 +437,14 @@ export class MollieService {
         paymentMethod.code,
         'Settled',
       );
-      return await this.orderService.findOne(ctx, order.id);
+      return await assertFound(this.orderService.findOne(ctx, order.id));
     }
     if (
       order.state === 'AddingItems' &&
       molliePayment.status === PaymentStatus.authorized
     ) {
       // Transition order to PaymentAuthorized by creating an authorized payment
-      order = await this.addPayment(
+      await this.addPayment(
         ctx,
         order,
         amount,
@@ -429,7 +452,7 @@ export class MollieService {
         paymentMethod.code,
         'Authorized',
       );
-      return await this.orderService.findOne(ctx, order.id);
+      return await assertFound(this.orderService.findOne(ctx, order.id));
     }
     // Any other combination of Mollie status and Vendure status indicates something is wrong.
     throw Error(
@@ -440,59 +463,54 @@ export class MollieService {
   /**
    * Add payment to order. Can be settled or authorized depending on the payment method.
    */
-  async addPayment(
-    _ctx: RequestContext,
+  private async addPayment(
+    ctx: RequestContext,
     order: Order,
     amount: number,
     mollieMetadata: Omit<MolliePaymentMetadata, 'status' | 'amount'>,
     paymentMethodCode: string,
     status: 'Authorized' | 'Settled',
   ): Promise<Order> {
-    // `addPaymentToOrder` requires a db transaction. Free orders use a new
-    // admin `RequestContext` in `createPaymentIntent`, which does not keep the transaction.
-    return this.connection.withTransaction(_ctx, async (ctx) => {
-      if (
-        order.state !== 'ArrangingPayment' &&
-        order.state !== 'ArrangingAdditionalPayment'
-      ) {
-        const transitionToStateResult =
-          await this.orderService.transitionToState(
-            ctx,
-            order.id,
-            'ArrangingPayment',
-          );
-        if (transitionToStateResult instanceof OrderStateTransitionError) {
-          throw Error(
-            `Error transitioning order ${order.code} from ${transitionToStateResult.fromState} ` +
-              `to ${transitionToStateResult.toState}: ${transitionToStateResult.message}`,
-          );
-        }
-      }
-      const metadata: MolliePaymentMetadata = {
-        amount,
-        status,
-        paymentId: mollieMetadata.paymentId,
-        mode: mollieMetadata.mode,
-        method: mollieMetadata.method,
-        profileId: mollieMetadata.profileId,
-        authorizedAt: mollieMetadata.authorizedAt,
-        paidAt: mollieMetadata.paidAt,
-      };
-      const addPaymentToOrderResult = await this.orderService.addPaymentToOrder(
+    if (
+      order.state !== 'ArrangingPayment' &&
+      order.state !== 'ArrangingAdditionalPayment'
+    ) {
+      const transitionToStateResult = await this.orderService.transitionToState(
         ctx,
         order.id,
-        {
-          method: paymentMethodCode,
-          metadata,
-        },
+        'ArrangingPayment',
       );
-      if (!(addPaymentToOrderResult instanceof Order)) {
+      if (transitionToStateResult instanceof OrderStateTransitionError) {
         throw Error(
-          `Error adding payment to order ${order.code}: ${addPaymentToOrderResult.message}`,
+          `Error transitioning order ${order.code} from ${transitionToStateResult.fromState} ` +
+            `to ${transitionToStateResult.toState}: ${transitionToStateResult.message}`,
         );
       }
-      return addPaymentToOrderResult;
-    });
+    }
+    const metadata: MolliePaymentMetadata = {
+      amount,
+      status,
+      paymentId: mollieMetadata.paymentId,
+      mode: mollieMetadata.mode,
+      method: mollieMetadata.method,
+      profileId: mollieMetadata.profileId,
+      authorizedAt: mollieMetadata.authorizedAt,
+      paidAt: mollieMetadata.paidAt,
+    };
+    const addPaymentToOrderResult = await this.orderService.addPaymentToOrder(
+      ctx,
+      order.id,
+      {
+        method: paymentMethodCode,
+        metadata,
+      },
+    );
+    if (!(addPaymentToOrderResult instanceof Order)) {
+      throw Error(
+        `Error adding payment to order ${order.code}: ${addPaymentToOrderResult.message}`,
+      );
+    }
+    return addPaymentToOrderResult;
   }
 
   /**
