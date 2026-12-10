@@ -17,10 +17,12 @@ export const GET: APIRoute = async () => {
   ).sort((a, b) =>
     a.data.engineeringPath?.localeCompare(b.data.engineeringPath!),
   );
-  if (!entries.length)
-    throw new Error(
-      'Cannot publish best-practices-only.md: no source documents.',
+  if (!entries.length) {
+    return new Response(
+      '# Best practices\n\nNo standalone best-practice documents are currently published in the engineering repository.\n',
+      { headers: { 'Content-Type': 'text/markdown; charset=utf-8' } },
     );
+  }
   const sections = entries.map((entry) => {
     const body = stripFrontmatter(entry.body ?? '');
     if (!body)

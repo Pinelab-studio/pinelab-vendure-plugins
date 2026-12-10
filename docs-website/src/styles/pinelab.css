@@ -1,37 +1,16 @@
-/* THEME OPTIONS
-   Keep exactly ONE option uncommented. All five share the layout below.
-   These palettes also work when the site is locked to data-theme="dark".
-*/
-
-/* OPTION 1 — Pine mist (active): charcoal forest with soft lime accents. */
-/* :root:root {
-  --page: #131a15;
-  --surface: #1b251e;
-  --ink: #edf5e9;
-  --muted: #b0bfad;
-  --line: #344438;
-  --brand: #bcf660;
-  --brand-hover: #d3ff94;
-  --brand-soft: #2b3d20;
-  --on-brand: #17250d;
-  --glow: #bcf66024;
-  --grid: #bcf66008;
-  --shadow: 0 12px 36px #00000030;
-} */
-
-/* OPTION 2 — Midnight lime: near-black canvas, vivid Pinelab green. */
+/* Pinelab Studio palette: dark plum with soft pink accents. */
 :root:root {
-  --page: #10150f;
-  --surface: #192117;
-  --ink: #f1f7eb;
-  --muted: #b1bfaa;
-  --line: #33412d;
-  --brand: #bcf660;
-  --brand-hover: #d2ff94;
-  --brand-soft: #283d19;
-  --on-brand: #18240d;
-  --glow: #9de43725;
-  --grid: #bcf66009;
+  --page: #19131e;
+  --surface: #231a28;
+  --ink: #f7eff4;
+  --muted: #cabaca;
+  --line: #59435a;
+  --brand: #efb8d5;
+  --brand-hover: #f8d2e6;
+  --brand-soft: #3c293c;
+  --on-brand: #241b29;
+  --glow: #efb8d514;
+  --grid: #efb8d508;
   --shadow: 0 16px 40px #00000030;
 }
 

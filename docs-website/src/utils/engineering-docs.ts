@@ -34,10 +34,8 @@ export async function getEngineeringDocs() {
         /^docs\/(best-practices|recipes)\/.+\.md$/.test(path),
     )
     .sort((a, b) => a.path.localeCompare(b.path));
-  for (const directory of ['best-practices', 'recipes']) {
-    if (!files.some(({ path }) => path.startsWith(`docs/${directory}/`))) {
-      throw new Error(`No engineering documents found in docs/${directory}/.`);
-    }
+  if (!files.some(({ path }) => path.startsWith('docs/recipes/'))) {
+    throw new Error('No engineering documents found in docs/recipes/.');
   }
   const sources = await Promise.all(
     files.map(async ({ path }) => ({
