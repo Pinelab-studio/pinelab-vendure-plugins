@@ -4815,15 +4815,6 @@
     tailwind-merge "^3.5.0"
     vaul "^1.1.2"
 
-"@vendure/admin-ui-plugin@3.7.0":
-  version "3.7.0"
-  resolved "https://registry.yarnpkg.com/@vendure/admin-ui-plugin/-/admin-ui-plugin-3.7.0.tgz#b19bfc7842840e4507aea43fc79a0aa8c3c5d70b"
-  integrity sha512-VBIK33v7R4loQ6i55QwoSH/ch4OKu1ZGb9KPa3JsqBNn+7/4yEngYT6wIv2662xsSDzmAwFAcWYFaVInJ9TgtA==
-  dependencies:
-    date-fns "^4.0.0"
-    express-rate-limit "^7.5.0"
-    fs-extra "^11.2.0"
-
 "@vendure/asset-server-plugin@3.7.0":
   version "3.7.0"
   resolved "https://registry.yarnpkg.com/@vendure/asset-server-plugin/-/asset-server-plugin-3.7.0.tgz#c1e7631cf077571b119a4ed38a7f75e01b4d9c8c"

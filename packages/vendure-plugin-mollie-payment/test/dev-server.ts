@@ -1,27 +1,19 @@
-import { AdminUiPlugin } from '@vendure/admin-ui-plugin';
-import {
-  DefaultLogger,
-  DefaultSearchPlugin,
-  LanguageCode,
-  LogLevel,
-  mergeConfig,
-} from '@vendure/core';
+import { LanguageCode } from '@vendure/core';
 import {
   createTestEnvironment,
   registerInitializer,
   SqljsInitializer,
-  testConfig,
 } from '@vendure/testing';
 import gql from 'graphql-tag';
 import localtunnel from 'localtunnel';
 import path from 'path';
-import { MolliePlugin } from '../src';
 import { molliePaymentHandler } from '../src/mollie.handler';
 import { initialData } from './fixtures/e2e-initial-data';
 
 import { CREATE_PAYMENT_METHOD } from './graphql/admin-queries';
 import { ADD_ITEM_TO_ORDER, APPLY_COUPON_CODE } from './graphql/shop-queries';
 import { setShipping } from './payment-helpers';
+import { createConfig } from './vendure-config';
 
 /**
  * This should only be used to locally test the Mollie payment plugin
@@ -37,22 +29,7 @@ async function runMollieDevServer() {
     new SqljsInitializer(path.join(__dirname, '__data__')),
   );
   const tunnel = await localtunnel({ port: 3050 });
-  const config = mergeConfig(testConfig, {
-    plugins: [
-      ...testConfig.plugins,
-      DefaultSearchPlugin,
-      AdminUiPlugin.init({
-        route: 'admin',
-        port: 5001,
-      }),
-      MolliePlugin.init({ vendureHost: tunnel.url }),
-    ],
-    logger: new DefaultLogger({ level: LogLevel.Debug }),
-    apiOptions: {
-      adminApiPlayground: true,
-      shopApiPlayground: true,
-    },
-  });
+  const config = createConfig(tunnel.url);
   const { server, shopClient, adminClient } = createTestEnvironment(config);
   await server.init({
     initialData,
@@ -85,7 +62,7 @@ async function runMollieDevServer() {
         arguments: [
           {
             name: 'redirectUrl',
-            value: `${tunnel.url}/admin/orders?filter=open&page=1`,
+            value: `${tunnel.url}/dashboard/orders`,
           },
           // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
           { name: 'apiKey', value: process.env.MOLLIE_APIKEY! },

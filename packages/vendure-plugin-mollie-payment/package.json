@@ -25,7 +25,8 @@
     "e2e:watch": "vitest",
     "lint": "biome check .",
     "ci": "yarn build",
-    "start": "yarn build && ts-node --swc --transpile-only test/dev-server.ts"
+    "build:dashboard": "vite build --config ./vite.config.mts",
+    "start": "yarn build && yarn build:dashboard && ts-node --swc --transpile-only test/dev-server.ts"
   },
   "homepage": "https://engineering.pinelab.studio/",
   "publishConfig": {

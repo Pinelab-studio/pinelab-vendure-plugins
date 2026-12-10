@@ -30,10 +30,6 @@ This Vendure plugin allows you to lookup addresses based on postalcode, housenum
         ],
       }),
       DefaultSearchPlugin,
-      AdminUiPlugin.init({
-        port: 3002,
-        route: 'admin',
-      }),
     ],
 ```
 
