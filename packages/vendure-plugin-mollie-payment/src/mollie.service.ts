@@ -49,7 +49,7 @@ import {
   toMollieAddress,
   toMolliePaymentLines,
 } from './mollie.helpers';
-import { MolliePluginOptions } from './mollie.plugin';
+import type { MolliePluginOptions } from './mollie.plugin';
 import { MolliePaymentMetadata } from './types';
 
 interface OrderStatusInput {

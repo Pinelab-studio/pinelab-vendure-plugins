@@ -1,6 +1,6 @@
 {
   "name": "@pinelab/vendure-plugin-mollie-payment",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "Vendure plugin for accepting payments through Mollie",
   "license": "MIT",
   "main": "lib/index.js",
@@ -26,7 +26,7 @@
     "lint": "biome check .",
     "ci": "yarn build",
     "build:dashboard": "vite build --config ./vite.config.mts",
-    "start": "yarn build && yarn build:dashboard && ts-node --swc --transpile-only test/dev-server.ts"
+    "start": "yarn build && ts-node --swc --transpile-only test/dev-server.ts"
   },
   "homepage": "https://engineering.pinelab.studio/",
   "publishConfig": {
