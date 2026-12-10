@@ -1,0 +1,41 @@
+{
+  "name": "@pinelab/vendure-plugin-mollie-payment",
+  "version": "1.0.4",
+  "description": "Vendure plugin for accepting payments through Mollie",
+  "license": "MIT",
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "files": [
+    "lib",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Pinelab-studio/pinelab-vendure-plugins",
+    "directory": "packages/vendure-plugin-mollie-payment"
+  },
+  "private": false,
+  "scripts": {
+    "watch": "tsc -p ./tsconfig.build.json --watch",
+    "build": "rimraf lib && tsc -p ./tsconfig.build.json",
+    "test": "vitest run",
+    "e2e": "yarn test",
+    "e2e:watch": "vitest",
+    "lint": "biome check .",
+    "ci": "yarn build",
+    "start": "yarn build && ts-node --swc --transpile-only test/dev-server.ts"
+  },
+  "homepage": "https://engineering.pinelab.studio/",
+  "publishConfig": {
+    "access": "public"
+  },
+  "peerDependencies": {
+    "@mollie/api-client": "4.x"
+  },
+  "dependencies": {
+    "currency.js": "2.0.4",
+    "graphql-tag": "2.12.6"
+  }
+}
