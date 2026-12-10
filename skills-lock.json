@@ -1,0 +1,40 @@
+{
+  "skills": {
+    "pl-best-practices": {
+      "computedHash": "b511b66c1cbb93f149505a2f0742ee0236b6aa66bcc1dbbbc6e3fc85994e2801",
+      "source": "hq.pinelab.app",
+      "sourceType": "well-known",
+      "sourceUrl": "https://hq.pinelab.app/skills/mandatory",
+      "wellKnownDigest": "sha256:44db5ec22a47b2049806024dfc3f492daa2d884a3fea8a39c2c4ea0be527387d"
+    },
+    "pl-implement": {
+      "computedHash": "61233a59372a8e6fb522d1cc27b2f2f06ffab1f5313538b83a30166a62942811",
+      "source": "hq.pinelab.app",
+      "sourceType": "well-known",
+      "sourceUrl": "https://hq.pinelab.app/skills/mandatory",
+      "wellKnownDigest": "sha256:2f5b591007bea15e47913e963584b453302ca6084959f307174fa46fe2f44c73"
+    },
+    "pl-refine": {
+      "computedHash": "17cfd92c6d3109fe46205d3ae030bd7c9b0d1947f34430d53db39349484ea6fb",
+      "source": "hq.pinelab.app",
+      "sourceType": "well-known",
+      "sourceUrl": "https://hq.pinelab.app/skills/mandatory",
+      "wellKnownDigest": "sha256:1089c5a0fdd0559e1af0876651e6a556bcef9def7c4902a871d192cff750ca62"
+    },
+    "pl-retro": {
+      "computedHash": "fea5b743ed8652645bc4962542b1ef2d74e156716c3205415c389a42d0ff8f5e",
+      "source": "hq.pinelab.app",
+      "sourceType": "well-known",
+      "sourceUrl": "https://hq.pinelab.app/skills/mandatory",
+      "wellKnownDigest": "sha256:e7b70eacfc13ea693517af6bb17775a541c33a497b6694a8256d976ef278b3c5"
+    },
+    "pl-review": {
+      "computedHash": "f73a3afafb254d16545f36b9b6f3b77cd58207ceb2809e1564a3ba8b065ea6ef",
+      "source": "hq.pinelab.app",
+      "sourceType": "well-known",
+      "sourceUrl": "https://hq.pinelab.app/skills/mandatory",
+      "wellKnownDigest": "sha256:f8362745feca576f7818326ee14ff08c4810b10e81745e9afbb8ba45178c9e90"
+    }
+  },
+  "version": 2
+}

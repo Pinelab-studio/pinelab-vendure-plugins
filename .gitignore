@@ -42,6 +42,7 @@ vendure/static/email/test-emails/
 __admin-ui/
 /packages/vendure-plugin-invoices/invoices/
 /packages/vendure-plugin-invoices/key.json
+/packages/vendure-plugin-mollie-payment/lib/
 /packages/vendure-plugin-stock-monitoring/test/test-emails/
 .astro  
 .swc

@@ -70,6 +70,7 @@ export const pluginIcons: Record<string, PluginVisual> = {
   'vendure-plugin-limited-products': { icon: 'clock', color: '#fbbf24' },
   'vendure-plugin-metrics': { icon: 'analytics', color: '#38bdf8' },
   'vendure-plugin-modify-customer-orders': { icon: 'pencil', color: '#fb923c' },
+  'vendure-plugin-mollie-payment': { icon: 'approve-check', color: '#60a5fa' },
   'vendure-plugin-multiserver-db-sessioncache': {
     icon: 'server',
     color: '#a78bfa',

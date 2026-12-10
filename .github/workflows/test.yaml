@@ -14,6 +14,22 @@ jobs:
       - run: yarn --frozen-lockfile
       - run: yarn biome:check
 
+  documentation:
+    name: Documentation build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: docs-website
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: 'yarn'
+          cache-dependency-path: docs-website/yarn.lock
+      - run: yarn install --frozen-lockfile
+      - run: yarn build
+
   collect_dirs:
     name: Collect package names
     runs-on: ubuntu-latest

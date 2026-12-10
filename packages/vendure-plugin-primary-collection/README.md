@@ -17,14 +17,6 @@ plugins: [
   PrimaryCollectionPlugin.init({
     customFieldUITabName: 'Primary Collection',
   }),
-  AdminUiPlugin.init({
-    port: 3002,
-    route: 'admin',
-    app: compileUiExtensions({
-      outputPath: path.join(__dirname, '__admin-ui'),
-      extensions: [PrimaryCollectionPlugin.ui],
-    }),
-  }),
 ];
 ```
 

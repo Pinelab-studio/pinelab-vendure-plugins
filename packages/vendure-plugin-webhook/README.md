@@ -39,15 +39,6 @@ plugins: [
      */
     requestTransformers: [],
   }),
-  AdminUiPlugin.init({
-    port: 3002,
-    route: 'admin',
-    app: compileUiExtensions({
-      outputPath: path.join(__dirname, '__admin-ui'),
-      // Add the WebhookPlugin's UI to the admin
-      extensions: [WebhookPlugin.ui],
-    }),
-  }),
 ];
 ```
 

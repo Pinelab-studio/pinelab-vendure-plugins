@@ -1,0 +1,14 @@
+---
+# Dont update: this file is automatically updated from hq.pinelab.app/skills
+name: pl-retro
+description: Use the current session to document improvements in the project
+---
+
+1. **Find a reusable lesson.** Name what happened, its consequence, and what would have prevented it. A local fix is not automatically a project rule. During review, discuss only the lesson relevant to the latest change; reserve broader candidates for the closing recap, highest impact first. If there is no reusable lesson, say so and stop.
+2. **Choose the smallest useful change.** Read applicable `CODING_STANDARDS.md` and `GLOSSARY.md` together when present. Inspect repository and accessible global `AGENTS.md` files for existing guidance and its scope. Reuse what exists rather than duplicating it.
+   - **Automate first** when a violation can be detected reliably. Check existing scripts, hooks, and CI: the right check may already exist but never run. Use unit or end-to-end tests for behavior, lint or Biome for banned syntax or APIs, and dependency or architecture checks for import and file-location rules.
+   - Use `CODING_STANDARDS.md` for design decisions that need human judgment. \*\*Use `GLOSSARY.md`\*\* when inconsistent domain terminology caused confusion; define the agreed term once and refer to it from standards if needed.
+   - Use `AGENTS.md` for a short navigation pointer when repeated searching was the problem. If an expensive tool call or missing information slowed the work, suggest a narrower query, useful log, or read-only access. Do not expand permissions.
+   - `AGENTS.md` is for AI instructions like how to start, test, build, live environment URL's etc. Extract any coding standards to `CODING_STANDARDS.md`. Terminology and explanations go into `GLOSSARY.md`
+3. **Ask before editing.** Briefly state the evidence, proposed check or exact wording, and destination. For example: “This import crossed a module boundary that CI didn’t check. Should I wire the existing dependency check into CI?” Get explicit agreement before changing checks, documentation, or instructions. Do not turn a declined suggestion into a different edit.
+4. **Apply and verify only what was agreed.** When proposing an addition to `CODING_STANDARDS.md`, include the accompanying cleanup in the approval request: move remaining coding standards from applicable `AGENTS.md` files to their corresponding `CODING_STANDARDS.md`, preserving directory or global scope and removing duplicates. Leave scripts, check commands, run instructions, folder structure, and navigation in `AGENTS.md`. Keep additions concise. For an automated check, demonstrate that it catches the intended violation and passes on valid code. Report the changed paths and what you verified.
