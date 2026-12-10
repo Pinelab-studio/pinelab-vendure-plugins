@@ -8,8 +8,7 @@
   "files": [
     "lib",
     "README.md",
-    "CHANGELOG.md",
-    "LICENSE"
+    "CHANGELOG.md"
   ],
   "repository": {
     "type": "git",
