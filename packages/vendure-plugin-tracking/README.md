@@ -1,6 +1,6 @@
-# Vendure UTM Tracker Plugin
+# Vendure Tracking Plugin
 
-[Official documentation here](https://engineering.pinelab.studio/plugin/vendure-plugin-utm-tracker)
+[Official documentation here](https://engineering.pinelab.studio/plugin/vendure-plugin-tracking)
 
 This plugin aims to fix over attribution when you use multiple different marketing platforms, by connecting UTM parameters directly to orders.
 
@@ -16,38 +16,44 @@ This plugin connects UTM parameters directly to orders, so that attribution can 
 
 ```ts
 import {
-  UTMTrackerPlugin,
+  TrackingPlugin,
   FirstClickAttribution,
   LastClickAttribution,
   LinearAttribution,
   UShapedAttribution,
   NoopAttribution,
-} from '@pinelab/vendure-plugin-utm-tracker';
+} from '@pinelab/vendure-plugin-tracking';
 
-UTMTrackerPlugin.init({
-  // Replace with new NoopAttribution() to collect tracking data without attribution.
-  attributionModel: new FirstClickAttribution(),
-  maxParametersPerOrder: 5, // The maximum number of UTM parameters that can be added to an order. If a customer adds more than this number, the oldest UTM parameters will be removed.
-  maxAttributionAgeInDays: 10, // The maximum age of a UTM parameter to be attributed. If a UTM parameter is older than this number of days, it will not be attributed.
-  getCampaignDisplayName: (ctx, utmParameters) => {
-    // Allows you to set a custom display name for a campaign, based on the ctx and utm params.
-    // Useful for example with Google Ads, where the campaign is the campaign ID, not the campaign name.
-    if (utmParameters.campaign === '1234567890') {
-      return `Campaign 1`;
-    } else if (utmParameters.campaign === '1234567891') {
-      return `Campaign 2`;
-    } else {
-      return utmParameters.campaign;
+TrackingPlugin.init({
+  utm: {
+    // Replace with new NoopAttribution() to collect tracking data without attribution.
+    attributionModel: new FirstClickAttribution(),
+    maxParametersPerOrder: 5, // The maximum number of UTM parameters that can be added to an order. If a customer adds more than this number, the oldest UTM parameters will be removed.
+    maxAttributionAgeInDays: 10, // The maximum age of a UTM parameter to be attributed. If a UTM parameter is older than this number of days, it will not be attributed.
+    getCampaignDisplayName: (ctx, utmParameters) => {
+      // Allows you to set a custom display name for a campaign, based on the ctx and utm params.
+      // Useful for example with Google Ads, where the campaign is the campaign ID, not the campaign name.
+      if (utmParameters.campaign === '1234567890') {
+        return `Campaign 1`;
+      } else if (utmParameters.campaign === '1234567891') {
+        return `Campaign 2`;
+      } else {
+        return utmParameters.campaign;
+      }
     }
   }
 }),
 ```
 
-Set `attributionModel: new NoopAttribution()` to retain tracking parameters without attributing order value. The attributed percentage and value remain null after order placement, and the **UTM attribution** table displays `-` for the attributed value.
+Set `utm.attributionModel` to `new NoopAttribution()` to retain tracking parameters without attributing order value. The attributed percentage and value remain null after order placement, and the **UTM attribution** table displays `-` for the attributed value.
 
 2. Generate and run a database migration for the plugin entities. Upgrading from a version before 1.7.0 requires an additive nullable `clid` column on `utm_order_parameter`; existing rows remain valid with a null client ID. Review the generated migration before running it.
 
 The React order detail extension displays two tables. **UTM attribution** keeps the campaign display name and attributed value view. **UTM Parameters** shows the raw Connected, Source, Medium, Campaign, Term, Content, and Client ID values for every retained parameter set. Missing values display `-`. No Admin UI compilation step is needed, but this plugin doesn't include diagrams or charts. Use your own data visualization or BI tool for further analysis.
+
+## Upgrading from UTM Tracker
+
+Replace `@pinelab/vendure-plugin-utm-tracker` with `@pinelab/vendure-plugin-tracking` in your dependencies and imports. Rename `UTMTrackerPlugin` to `TrackingPlugin` and, if used, `UTMTrackerPluginInitOptions` to `TrackingPluginInitOptions`. Move the existing configuration options under `utm`. Attribution models and GraphQL operations remain unchanged. No database migration is needed for the rename; existing UTM records remain accessible. Rebuild the Dashboard with the renamed plugin.
 
 ## Enable UTM parameters in your marketing tools
 

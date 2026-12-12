@@ -125,7 +125,7 @@
           "store-credit",
           "asset-downloader",
           "google-sheet",
-          "utm-tracker",
+          "tracking",
           "qls"
         ]
       ]

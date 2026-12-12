@@ -1,11 +1,7 @@
 import { ID, Order, RequestContext } from '@vendure/core';
 import { UtmOrderParameter } from './entities/utm-order-parameter.entity';
 
-/**
- * @description
- * The plugin can be configured using the following options:
- */
-export interface UTMTrackerPluginInitOptions {
+export interface UTMTrackerOptions {
   attributionModel: AttributionModel;
   /**
    * Determine the maximum number of UTM parameters that can be added to an order.

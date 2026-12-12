@@ -16,7 +16,7 @@ import { testPaymentMethod } from '../../test/src/test-payment-method';
 import {
   FirstClickAttribution,
   NoopAttribution,
-  UTMTrackerPlugin,
+  TrackingPlugin,
   UTMTrackerService,
   UtmOrderParameter,
 } from '../src';
@@ -32,12 +32,13 @@ describe('UTM parameters plugin', () => {
     const config = mergeConfig(testConfig, {
       logger: new DefaultLogger({ level: LogLevel.Debug }),
       plugins: [
-        UTMTrackerPlugin.init({
-          attributionModel: new FirstClickAttribution(),
-          maxParametersPerOrder: 3,
-          maxAttributionAgeInDays: 30,
-          getCampaignDisplayName: (_ctx, utmParameters) => {
-            return `${utmParameters.source}_customSuffix`; // Testing custom display name
+        TrackingPlugin.init({
+          utm: {
+            attributionModel: new FirstClickAttribution(),
+            maxParametersPerOrder: 3,
+            getCampaignDisplayName: (_ctx, utmParameters) => {
+              return `${utmParameters.source}_customSuffix`; // Testing custom display name
+            },
           },
         }),
       ],
@@ -383,10 +384,12 @@ describe('UTM parameters plugin with no-op attribution', () => {
     const config = mergeConfig(testConfig, {
       logger: new DefaultLogger({ level: LogLevel.Debug }),
       plugins: [
-        UTMTrackerPlugin.init({
-          attributionModel: new NoopAttribution(),
-          maxParametersPerOrder: 5,
-          maxAttributionAgeInDays: 30,
+        TrackingPlugin.init({
+          utm: {
+            attributionModel: new NoopAttribution(),
+            maxParametersPerOrder: 5,
+            maxAttributionAgeInDays: 30,
+          },
         }),
       ],
       paymentOptions: {

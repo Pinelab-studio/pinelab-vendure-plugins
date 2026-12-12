@@ -46,7 +46,6 @@
     "@pinelab/vendure-plugin-stock-monitoring": 610,
     "@pinelab/vendure-plugin-store-credit": 275,
     "@pinelab/vendure-plugin-stripe-subscription": 3348,
-    "@pinelab/vendure-plugin-utm-tracker": 349,
     "@pinelab/vendure-plugin-validate-cart": 196,
     "@pinelab/vendure-plugin-variant-bulk-update": 68,
     "@pinelab/vendure-plugin-webhook": 516,

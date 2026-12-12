@@ -2,6 +2,7 @@
 *.log
 *.sqlite
 *.sublime-workspace
+*.tsbuildinfo
 .DS_Store
 .c9/
 .cache

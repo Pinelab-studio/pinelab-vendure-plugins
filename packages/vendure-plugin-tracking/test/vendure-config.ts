@@ -11,8 +11,7 @@ import {
 import { DashboardPlugin } from '@vendure/dashboard/plugin';
 import { testConfig } from '@vendure/testing';
 import { testPaymentMethod } from '../../test/src/test-payment-method';
-import { UShapedAttribution } from '../src';
-import { UTMTrackerPlugin } from '../src/utm-tracker.plugin';
+import { TrackingPlugin, UShapedAttribution } from '../src';
 
 export const config: VendureConfig = mergeConfig(testConfig, {
   logger: new DefaultLogger({ level: LogLevel.Debug }),
@@ -32,10 +31,12 @@ export const config: VendureConfig = mergeConfig(testConfig, {
   },
   plugins: [
     DefaultSearchPlugin,
-    UTMTrackerPlugin.init({
-      attributionModel: new UShapedAttribution(),
-      maxParametersPerOrder: 5,
-      maxAttributionAgeInDays: 30,
+    TrackingPlugin.init({
+      utm: {
+        attributionModel: new UShapedAttribution(),
+        maxParametersPerOrder: 5,
+        maxAttributionAgeInDays: 30,
+      },
     }),
     DashboardPlugin.init({
       // The route should correspond to the `base` setting

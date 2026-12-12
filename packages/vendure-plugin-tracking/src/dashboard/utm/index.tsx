@@ -1,11 +1,11 @@
-import { defineDashboardExtension } from '@vendure/dashboard';
+import type { DashboardExtension } from '@vendure/dashboard';
 import {
   UtmAttributionBlock,
   UtmParametersBlock,
   useUtmParameters,
 } from './components/UtmParametersBlock';
 
-defineDashboardExtension({
+export const utmDashboardExtension: DashboardExtension = {
   pageBlocks: [
     {
       id: 'utm-parameters',
@@ -46,4 +46,4 @@ defineDashboardExtension({
       ),
     },
   ],
-});
+};

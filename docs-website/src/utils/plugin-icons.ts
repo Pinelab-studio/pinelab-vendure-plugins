@@ -128,7 +128,7 @@ export const pluginIcons: Record<string, PluginVisual> = {
     color: '#a78bfa',
     logo: 'stripe.webp',
   },
-  'vendure-plugin-utm-tracker': { icon: 'analytics', color: '#fb923c' },
+  'vendure-plugin-tracking': { icon: 'analytics', color: '#fb923c' },
   'vendure-plugin-validate-cart': {
     icon: 'approve-check-circle',
     color: '#34d399',

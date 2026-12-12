@@ -1,3 +1,8 @@
+# 2.0.0 (2026-12-12)
+
+- Renamed `@pinelab/vendure-plugin-utm-tracker` to `@pinelab/vendure-plugin-tracking` and `UTMTrackerPlugin` to `TrackingPlugin`.
+- Breaking: Move existing UTM configuration under `TrackingPlugin.init({ utm: { ... } })`. Existing UTM records and GraphQL operations are unchanged; no database migration is needed for the rename.
+
 # 1.7.1 (2026-10-21)
 
 - Hide UTM attribution when no attributed values exist.
