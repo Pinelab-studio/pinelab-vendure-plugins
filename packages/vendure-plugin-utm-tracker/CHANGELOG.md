@@ -1,3 +1,7 @@
+# 1.7.2 (2026-12-12)
+
+- Add a deprecation notice and link to the replacement Tracking plugin.
+
 # 1.7.1 (2026-10-21)
 
 - Hide UTM attribution when no attributed values exist.

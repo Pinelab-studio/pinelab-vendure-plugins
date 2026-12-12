@@ -1,5 +1,7 @@
 # Vendure UTM Tracker Plugin
 
+> **Deprecation notice:** This package has been replaced by [`@pinelab/vendure-plugin-tracking`](https://www.npmjs.com/package/@pinelab/vendure-plugin-tracking). If you already use UTM Tracker, follow the [upgrade guide](https://engineering.pinelab.studio/plugin/vendure-plugin-tracking/#upgrading-from-utm-tracker).
+
 [Official documentation here](https://engineering.pinelab.studio/plugin/vendure-plugin-utm-tracker)
 
 This plugin aims to fix over attribution when you use multiple different marketing platforms, by connecting UTM parameters directly to orders.
