@@ -36,6 +36,7 @@
     "lint": "biome check ."
   },
   "dependencies": {
-    "catch-unknown": "^2.0.0"
+    "express-rate-limit": "^8.2.1",
+    "zod": "^4.4.3"
   }
 }

@@ -380,7 +380,7 @@ describe('UTM parameters plugin with no-op attribution', () => {
   let shopClient: SimpleGraphQLClient;
 
   beforeAll(async () => {
-    registerInitializer('sqljs', new SqljsInitializer('__data_noop__'));
+    registerInitializer('sqljs', new SqljsInitializer('__data__'));
     const config = mergeConfig(testConfig, {
       logger: new DefaultLogger({ level: LogLevel.Debug }),
       plugins: [

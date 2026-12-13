@@ -2,7 +2,14 @@
 
 [Official documentation here](https://engineering.pinelab.studio/plugin/vendure-plugin-tracking)
 
-This plugin aims to fix over attribution when you use multiple different marketing platforms, by connecting UTM parameters directly to orders.
+Plugin consists of these tracking components:
+* **UTM tracking** - connect incoming UTM parameters to orders.
+* **Storefront event tracking** - tracking storefront events like `page_view`, `add_to_cart` etc. Allows custom events to be defined.
+* **Denormalization** - Expand and anonymize raw orders and events into wide tables for querying.
+
+Each can be made GDPR proof and each component is optional to use.
+
+# UTM Tracking
 
 ![UTM Tracker Plugin](https://engineering.pinelab.studio/plugin-images/utm-tracker.jpeg)
 
@@ -173,3 +180,106 @@ GROUP BY utm.utmSource;
 ```
 
 You can use different GROUP BY clauses to get the total attributed revenue per medium, campaign, term, content, etc.
+
+# Storefront events
+
+Enable `storefrontEvents` to collect batches of raw events from your storefront, with a Zod schema for each event you accept. This feature is independent of UTM tracking. It does not aggregate, anonymize, or expose events through the API.
+
+## Set up collection and retention
+
+Storefront events require Vendure 3.3+ and a running Vendure worker with `DefaultSchedulerPlugin` (or an equivalent scheduler strategy). Install `zod` v4 in your Vendure project to define the event schemas.
+
+```ts
+import { TrackingPlugin } from '@pinelab/vendure-plugin-tracking';
+import { DefaultSchedulerPlugin } from '@vendure/core';
+import { z } from 'zod';
+
+const plugins = [
+  DefaultSchedulerPlugin.init(), // Keep your existing scheduler if already configured.
+  TrackingPlugin.init({
+    storefrontEvents: {
+      rawEventRetentionDays: 365, // Optional; positive whole days, defaults to 365.
+      allowedEvents: {
+        page_view: z.strictObject({
+          slug: z.string().min(1).max(200),
+          productId: z.string().min(1).optional(),
+          collectionId: z.string().min(1).optional(),
+        }),
+        client_error: z.strictObject({
+          code: z.enum(['CHECKOUT_REQUEST_FAILED']),
+          operation: z.enum(['checkout']),
+        }),
+      },
+    },
+  }),
+];
+```
+
+Generate a [Vendure migration](https://docs.vendure.io/current/framework/developer-guide/migrations/) with your full Vendure config, including the scheduler. Review and apply it before starting collection in production. UTM-only installs do not need the events table.
+
+`purge-storefront-events` runs nightly at 02:00 in the scheduler's timezone and deletes events older than the retention window based on server-side `createdAt`, not browser-supplied `occurredAt`. Disabling the feature also stops cleanup; it does not delete existing rows.
+
+## Send a batch from the storefront
+
+Send `POST /storefront-events` with `Content-Type: application/json`. Each event uses a timezone-qualified `occurredAt` timestamp and a flat `data` object: values may be strings, numbers, booleans, or `null`. The collector stores the schema's parsed data. Limit batches to 25 events and 64 KiB of uncompressed JSON.
+
+For `page_view`, send the `slug` and include the Vendure `productId` for product pages or `collectionId` for collection pages. Omit both IDs for other pages.
+
+Use the same Vendure server as the Shop API. Include the same `vendure-token` channel header if using a non-default channel. Pass the storefront language as `?languageCode=nl` when it differs from the channel default. If the storefront uses Shop bearer auth, send the existing Shop `Authorization` header. For a cross-origin API, use its full URL, allow only your storefront origins in `apiOptions.cors`, and configure credentialed requests and cookies as needed.
+
+```js
+const pendingEvents = [];
+
+function trackEvent(name, data) {
+  if (pendingEvents.length < 25) {
+    pendingEvents.push({ name, occurredAt: new Date().toISOString(), data });
+  }
+}
+
+async function flushEvents() {
+  if (pendingEvents.length === 0) return;
+
+  try {
+    const response = await fetch('/storefront-events', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ events: pendingEvents.splice(0, 25) }),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+trackEvent('page_view', { slug: 'shirt', productId: '42' });
+trackEvent('page_view', { slug: 'shirts', collectionId: '7' });
+// Call on a timer or when a relevant storefront action completes.
+void flushEvents();
+```
+
+- `204`: Stored the entire batch. `422`: Rejected the entire batch; the JSON response includes a zero-based `index` if an event failed validation (e.g. `{ "statusCode": 422, "message": "Invalid storefront event data", "index": 1 }`).
+- `400`: Malformed JSON. `413`: Body too large. `415`: Unsupported content type or encoding. `429`: More than 60 requests per minute per client IP. The limit is in-memory per server instance, so use an edge limit for a shared quota. Configure Vendure's `apiOptions.trustProxy` for your trusted reverse proxy where supported (3.4+).
+
+Guests can submit events without creating a session or cart. Each event stores the resolved channel ID and `languageCode` from Vendure's request context, any existing session, active user, and active order IDs, and the request's `User-Agent` (up to 512 characters; `null` if absent). These are snapshots at receipt, not at `occurredAt`. Treat the data as potentially identifying, collect it only with an appropriate privacy basis, and restrict access. Client-reported events are not proof that a purchase or other action occurred.
+
+## Report customer-facing errors safely
+
+Report failures you can act on, such as a checkout request that failed unexpectedly. Use a stable error code and a fixed operation name. Show the customer a useful error independently of whether telemetry succeeds.
+
+```js
+async function onCheckout() {
+  try {
+    await submitCheckout();
+  } catch {
+    showCheckoutError();
+    trackEvent('client_error', {
+      code: 'CHECKOUT_REQUEST_FAILED',
+      operation: 'checkout',
+    });
+    void flushEvents();
+  }
+}
+```
+
+Don't send raw exception messages, stack traces, full URLs, form values, payment details, or customer data. Deduplicate or sample repeated failures instead of logging on every retry. Keep telemetry best-effort: don't block checkout, retry indiscriminately, or report a failed telemetry request to the same collector.

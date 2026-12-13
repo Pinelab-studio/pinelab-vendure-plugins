@@ -1,4 +1,7 @@
+import type { StorefrontEventsOptions } from './storefront-events/types';
 import { UTMTrackerOptions } from './utm/types';
+
+export type { StorefrontEventsOptions } from './storefront-events/types';
 
 /**
  * @description
@@ -6,4 +9,5 @@ import { UTMTrackerOptions } from './utm/types';
  */
 export interface TrackingPluginInitOptions {
   utm?: Partial<UTMTrackerOptions>;
+  storefrontEvents?: StorefrontEventsOptions;
 }

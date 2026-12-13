@@ -29,11 +29,11 @@
       "wellKnownDigest": "sha256:e7b70eacfc13ea693517af6bb17775a541c33a497b6694a8256d976ef278b3c5"
     },
     "pl-review": {
-      "computedHash": "f73a3afafb254d16545f36b9b6f3b77cd58207ceb2809e1564a3ba8b065ea6ef",
+      "computedHash": "f230a2255211600c936e4b2caad3f02368bdce544a210b52c6d6ca33074faaac",
       "source": "hq.pinelab.app",
       "sourceType": "well-known",
       "sourceUrl": "https://hq.pinelab.app/skills/mandatory",
-      "wellKnownDigest": "sha256:f8362745feca576f7818326ee14ff08c4810b10e81745e9afbb8ba45178c9e90"
+      "wellKnownDigest": "sha256:c562be305d2dbc46e3c8042a0e1dff1cbc47e504a341601a0dc58444bcba9964"
     }
   },
   "version": 2

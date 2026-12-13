@@ -1,5 +1,12 @@
 import { PluginCommonModule, Type, VendurePlugin } from '@vendure/core';
 import { UTM_TRACKER_OPTIONS } from './constants';
+import { StorefrontEventsController } from './storefront-events/api/storefront-events.controller';
+import { storefrontEventsMiddleware } from './storefront-events/api/storefront-events.middleware';
+import { purgeStorefrontEventsTask } from './storefront-events/config/purge-storefront-events.task';
+import { STOREFRONT_EVENTS_OPTIONS } from './storefront-events/constants';
+import { StorefrontEvent } from './storefront-events/entities/storefront-event.entity';
+import { StorefrontEventsService } from './storefront-events/services/storefront-events.service';
+import type { StorefrontEventsOptions } from './storefront-events/types';
 import { TrackingPluginInitOptions } from './types';
 import {
   adminApiExtensions,
@@ -14,16 +21,42 @@ import { UTMTrackerOptions } from './utm/types';
 
 @VendurePlugin({
   imports: [PluginCommonModule],
+  controllers: [StorefrontEventsController],
   providers: [
+    {
+      provide: STOREFRONT_EVENTS_OPTIONS,
+      useFactory: () => TrackingPlugin.options.storefrontEvents,
+    },
+    StorefrontEventsService,
     {
       provide: UTM_TRACKER_OPTIONS,
       useFactory: () => TrackingPlugin.options.utm,
     },
     UTMTrackerService,
   ],
+  configuration: (config) => {
+    const options = TrackingPlugin.options.storefrontEvents;
+    if (options) {
+      if (!config.schedulerOptions) {
+        throw new Error(
+          'TrackingPlugin: storefront events require Vendure 3.3 or later',
+        );
+      }
+      config.schedulerOptions.tasks.push(
+        purgeStorefrontEventsTask(options.rawEventRetentionDays),
+      );
+      config.apiOptions.middleware.push(
+        storefrontEventsMiddleware(config.apiOptions.cors),
+      );
+    }
+    return config;
+  },
   dashboard: './dashboard/index.tsx',
   compatibility: '^3.0.0',
-  entities: [UtmOrderParameter],
+  entities: () =>
+    TrackingPlugin.options.storefrontEvents
+      ? [UtmOrderParameter, StorefrontEvent]
+      : [UtmOrderParameter],
   shopApiExtensions: {
     schema: shopApiExtensions,
     resolvers: [UTMTrackerShopResolver],
@@ -34,7 +67,10 @@ import { UTMTrackerOptions } from './utm/types';
   },
 })
 export class TrackingPlugin {
-  static options: { utm: UTMTrackerOptions } = {
+  static options: {
+    utm: UTMTrackerOptions;
+    storefrontEvents?: StorefrontEventsOptions;
+  } = {
     utm: {
       attributionModel: new FirstClickAttribution(),
       maxParametersPerOrder: 5,
@@ -48,6 +84,7 @@ export class TrackingPlugin {
         ...TrackingPlugin.options.utm,
         ...options.utm,
       },
+      storefrontEvents: options.storefrontEvents,
     };
     return TrackingPlugin;
   }
