@@ -2,12 +2,7 @@
 
 [Official documentation here](https://engineering.pinelab.studio/plugin/vendure-plugin-tracking)
 
-Plugin consists of these tracking components:
-* **UTM tracking** - connect incoming UTM parameters to orders.
-* **Storefront event tracking** - tracking storefront events like `page_view`, `add_to_cart` etc. Allows custom events to be defined.
-* **Denormalization** - Expand and anonymize raw orders and events into wide tables for querying.
-
-Each can be made GDPR proof and each component is optional to use.
+Connect UTM parameters to orders, opt in to collecting custom storefront events, or schedule SQL jobs that refresh your own analytics tables.
 
 # UTM Tracking
 
@@ -283,3 +278,95 @@ async function onCheckout() {
 ```
 
 Don't send raw exception messages, stack traces, full URLs, form values, payment details, or customer data. Deduplicate or sample repeated failures instead of logging on every retry. Keep telemetry best-effort: don't block checkout, retry indiscriminately, or report a failed telemetry request to the same collector.
+
+# Scheduled analytics jobs
+
+Add `analyticsJobs` to `TrackingPlugin.init()` to refresh consumer-owned tables from orders, products, storefront events, or other sources in the same database. Jobs do not require storefront event collection, and the target tables do not need TypeORM entities. Leaving jobs out registers neither analytics tasks nor the checkpoint entity.
+
+- Use Vendure 3.3+ and run a worker with `DefaultSchedulerPlugin` (or an equivalent scheduler strategy). Generate, review, and apply your normal [Vendure migration](https://docs.vendure.io/current/framework/developer-guide/migrations/) with the jobs and scheduler configured before starting the worker.
+- Give jobs unique, stable IDs: 1–236 lowercase ASCII letters, digits, hyphens, or underscores, starting with a letter or digit. Each job has its own checkpoint and a Vendure task named `tracking-analytics-<id>`. A new ID starts with no checkpoint; it does not clear the target table.
+- **Read Vendure and plugin source tables, but never write to or alter them.** Write only to consumer-owned `analytics_` tables, or to a dedicated `analytics` schema where supported. Names are a convention, not a permission boundary: job SQL is trusted deployment configuration and runs with Vendure's database privileges. Use your configured database's SQL dialect and a SQL driver and tables that support transactional writes.
+
+`createOrUpdateSqlTable` runs **before every refresh**, outside the refresh transaction. Make it idempotent and pass one statement or a driver-supported block; the plugin does not split scripts. A setup error skips the transform. Applied schema changes may remain even if the transform fails, and schema changes do not backfill old rows automatically.
+
+`transformSql` and the checkpoint write commit in the same transaction. Use transactional data writes, not DDL or transaction-control statements, in the transform. The plugin binds `:lastSuccessfulRunStartedAt` (`NULL` on the first run) and `:runStartedAt` as UTC timestamp values (`YYYY-MM-DD HH:mm:ss.sss`); cast them as needed for your dialect. Use these names only as placeholders, not in quoted SQL text or comments. These are actual run starts, not scheduled times or finish times. A failed refresh rolls back its writes without advancing the checkpoint. A successful refresh advances it even if no rows were written.
+
+## PostgreSQL example: pseudonymized storefront events
+
+This example assumes the default `storefront_event` table name and that server-side `"createdAt"` values are stored in UTC. Use UTC for your Vendure process and database sessions, or adapt the query to your stored timestamps. Enable storefront event collection as shown above to populate the source. Provision PostgreSQL's `pgcrypto` extension and a non-empty, high-entropy secret in the `tracking.analytics_hmac_key` session setting for Vendure's database role, including worker connections. Supply it through your deployment's secret provisioning, not in this SQL or in source control. Keep the key stable to preserve joins and retry-safe event keys.
+
+```ts
+import { DefaultSchedulerPlugin } from '@vendure/core';
+import { TrackingPlugin } from '@pinelab/vendure-plugin-tracking';
+
+const plugins = [
+  DefaultSchedulerPlugin.init(), // Keep your existing scheduler if already configured.
+  TrackingPlugin.init({
+    // Keep your storefrontEvents configuration here if collecting the source events.
+    analyticsJobs: [{
+      id: 'storefront-event-facts',
+      schedule: '*/15 * * * *',
+      createOrUpdateSqlTable: `
+        CREATE TABLE IF NOT EXISTS analytics_storefront_events (
+          event_key text PRIMARY KEY,
+          event_name text NOT NULL,
+          created_at timestamp NOT NULL,
+          page_slug text,
+          product_id text,
+          collection_id text,
+          error_code text,
+          error_operation text,
+          session_key text,
+          user_key text
+        )
+      `,
+      transformSql: `
+        WITH bounds AS (
+          SELECT CAST(:lastSuccessfulRunStartedAt AS timestamp) AS previous_start,
+                 CAST(:runStartedAt AS timestamp) AS run_start,
+                 NULLIF(current_setting('tracking.analytics_hmac_key'), '') AS hmac_key
+        ), source_events AS (
+          SELECT e.*, e.data::jsonb AS payload, bounds.hmac_key
+          FROM storefront_event AS e CROSS JOIN bounds
+          WHERE (bounds.previous_start IS NULL
+                 OR e."createdAt" >= bounds.previous_start - interval '5 minutes')
+            AND e."createdAt" < bounds.run_start
+        )
+        INSERT INTO analytics_storefront_events (
+          event_key, event_name, created_at, page_slug, product_id,
+          collection_id, error_code, error_operation, session_key, user_key
+        )
+        SELECT encode(hmac(jsonb_build_array('event', id)::text, hmac_key, 'sha256'), 'hex'),
+               name, "createdAt",
+               CASE WHEN name = 'page_view' THEN payload ->> 'slug' END,
+               CASE WHEN name = 'page_view' THEN payload ->> 'productId' END,
+               CASE WHEN name = 'page_view' THEN payload ->> 'collectionId' END,
+               CASE WHEN name = 'client_error' THEN payload ->> 'code' END,
+               CASE WHEN name = 'client_error' THEN payload ->> 'operation' END,
+               CASE WHEN "sessionId" IS NOT NULL THEN encode(hmac(
+                 jsonb_build_array('session', "channelId", "sessionId")::text, hmac_key, 'sha256'
+               ), 'hex') END,
+               CASE WHEN "activeUserId" IS NOT NULL THEN encode(hmac(
+                 jsonb_build_array('user', "channelId", "activeUserId")::text, hmac_key, 'sha256'
+               ), 'hex') END
+        FROM source_events
+        ON CONFLICT (event_key) DO NOTHING
+      `,
+    }],
+  }),
+];
+```
+
+This produces at most one row per source event. The example product view becomes `page_slug = 'shirt'` and `product_id = '42'`; the collection view becomes `page_slug = 'shirts'` and `collection_id = '7'`. The checkout error becomes `error_code = 'CHECKOUT_REQUEST_FAILED'` and `error_operation = 'checkout'`.
+
+The keyed HMACs produce **pseudonymized**, not anonymous, data. `session_key` links events within a session in one channel, and `user_key` links signed-in sessions for the same Vendure user within a channel. Missing session and user IDs stay `NULL`. The target does not copy raw user agents, session or user IDs, order IDs, or the full payload. Still restrict access to the output and the key.
+
+The first run reads all retained events with a server-side `createdAt` before its start. Later runs read `[lastSuccessfulRunStartedAt − 5 minutes, runStartedAt)`. The overlap catches late commits within that window, and `ON CONFLICT` on the stable `event_key` prevents duplicates. Increase the lookback if writes routinely arrive later; this rechecks more rows on each run. Late rows outside the lookback need a separate backfill, and rows already purged cannot be recovered from the source table.
+
+To add a column later, run a guarded `ALTER` as part of setup (for example, wrap the original `CREATE` and this `ALTER` in one PostgreSQL `DO` block to also support fresh installs):
+
+```sql
+ALTER TABLE analytics_storefront_events ADD COLUMN IF NOT EXISTS language_code text;
+```
+
+Update the transform to populate the new column for future rows. Backfill existing rows separately if needed.

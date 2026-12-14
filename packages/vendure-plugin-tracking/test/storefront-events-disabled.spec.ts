@@ -55,4 +55,18 @@ describe('Storefront events without opt-in', () => {
       server.app.get(ConfigService).schedulerOptions.tasks.map(({ id }) => id),
     ).not.toContain('purge-storefront-events');
   });
+
+  it('does not register an analytics task or need a checkpoint table', async () => {
+    const tasks = server.app.get(ConfigService).schedulerOptions.tasks;
+    expect(tasks.some(({ id }) => id.startsWith('tracking-analytics-'))).toBe(
+      false,
+    );
+    const db = server.app.get(TransactionalConnection).rawConnection;
+    expect(
+      await db.query(
+        'SELECT name FROM sqlite_master WHERE type = ? AND name = ?',
+        ['table', 'analytics_job_checkpoint'],
+      ),
+    ).toEqual([]);
+  });
 });

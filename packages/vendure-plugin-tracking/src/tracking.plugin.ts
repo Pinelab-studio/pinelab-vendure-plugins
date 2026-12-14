@@ -1,4 +1,7 @@
 import { PluginCommonModule, Type, VendurePlugin } from '@vendure/core';
+import { analyticsJobTask } from './analytics/config/analytics-job.task';
+import { AnalyticsJobCheckpoint } from './analytics/entities/analytics-job-checkpoint.entity';
+import { AnalyticsJobRunner } from './analytics/services/analytics-job-runner.service';
 import { UTM_TRACKER_OPTIONS } from './constants';
 import { StorefrontEventsController } from './storefront-events/api/storefront-events.controller';
 import { storefrontEventsMiddleware } from './storefront-events/api/storefront-events.middleware';
@@ -33,6 +36,7 @@ import { UTMTrackerOptions } from './utm/types';
       useFactory: () => TrackingPlugin.options.utm,
     },
     UTMTrackerService,
+    AnalyticsJobRunner,
   ],
   configuration: (config) => {
     const options = TrackingPlugin.options.storefrontEvents;
@@ -49,14 +53,26 @@ import { UTMTrackerOptions } from './utm/types';
         storefrontEventsMiddleware(config.apiOptions.cors),
       );
     }
+    const jobs = TrackingPlugin.options.analyticsJobs;
+    if (jobs?.length) {
+      if (!config.schedulerOptions) {
+        throw new Error(
+          'TrackingPlugin: analytics jobs require Vendure 3.3 or later',
+        );
+      }
+      config.schedulerOptions.tasks.push(...jobs.map(analyticsJobTask));
+    }
     return config;
   },
   dashboard: './dashboard/index.tsx',
   compatibility: '^3.0.0',
-  entities: () =>
-    TrackingPlugin.options.storefrontEvents
-      ? [UtmOrderParameter, StorefrontEvent]
-      : [UtmOrderParameter],
+  entities: () => [
+    UtmOrderParameter,
+    ...(TrackingPlugin.options.storefrontEvents ? [StorefrontEvent] : []),
+    ...(TrackingPlugin.options.analyticsJobs?.length
+      ? [AnalyticsJobCheckpoint]
+      : []),
+  ],
   shopApiExtensions: {
     schema: shopApiExtensions,
     resolvers: [UTMTrackerShopResolver],
@@ -70,6 +86,7 @@ export class TrackingPlugin {
   static options: {
     utm: UTMTrackerOptions;
     storefrontEvents?: StorefrontEventsOptions;
+    analyticsJobs?: TrackingPluginInitOptions['analyticsJobs'];
   } = {
     utm: {
       attributionModel: new FirstClickAttribution(),
@@ -78,13 +95,27 @@ export class TrackingPlugin {
     },
   };
 
+  /** Configures the Tracking plugin for the Vendure server and worker. */
   static init(options: TrackingPluginInitOptions): Type<TrackingPlugin> {
+    const jobIds = new Set<string>();
+    for (const { id } of options.analyticsJobs ?? []) {
+      if (!/^[a-z0-9][a-z0-9_-]{0,235}$/.test(id)) {
+        throw new Error(
+          'TrackingPlugin: Invalid analytics job ID; use 1–236 lowercase ASCII letters, digits, hyphens, or underscores, starting with a letter or digit',
+        );
+      }
+      if (jobIds.has(id)) {
+        throw new Error(`TrackingPlugin: duplicate analytics job ID: ${id}`);
+      }
+      jobIds.add(id);
+    }
     TrackingPlugin.options = {
       utm: {
         ...TrackingPlugin.options.utm,
         ...options.utm,
       },
       storefrontEvents: options.storefrontEvents,
+      analyticsJobs: options.analyticsJobs,
     };
     return TrackingPlugin;
   }
