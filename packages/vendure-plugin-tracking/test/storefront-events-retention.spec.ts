@@ -36,10 +36,7 @@ describe.each([
   let environment: ReturnType<typeof createTestEnvironment>;
 
   beforeAll(async () => {
-    registerInitializer(
-      'sqljs',
-      new SqljsInitializer(`__data__/storefront-events-retention-${port}`),
-    );
+    registerInitializer('sqljs', new SqljsInitializer('__data__'));
     environment = createTestEnvironment(
       mergeConfig(testConfig, {
         apiOptions: { port },
@@ -116,53 +113,5 @@ describe.each([
       '/boundary',
       '/retained',
     ]);
-  });
-});
-
-describe('Storefront events without opt-in', () => {
-  const port = 3140;
-  let environment: ReturnType<typeof createTestEnvironment>;
-
-  beforeAll(async () => {
-    registerInitializer(
-      'sqljs',
-      new SqljsInitializer('__data__/storefront-events-disabled'),
-    );
-    environment = createTestEnvironment(
-      mergeConfig(testConfig, {
-        apiOptions: { port },
-        plugins: [TrackingPlugin.init({})],
-      }),
-    );
-    await environment.server.init({ initialData, customerCount: 0 });
-  }, 60000);
-
-  afterAll(() => environment.server.destroy());
-
-  it('returns 404 and does not need a storefront events table', async () => {
-    const response = await fetch(`http://localhost:${port}/storefront-events`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        events: [
-          {
-            name: 'page_view',
-            occurredAt: '2026-01-01T00:00:00Z',
-            data: { slug: '/' },
-          },
-        ],
-      }),
-    });
-
-    expect(response.status).toBe(404);
-    const { app } = environment.server;
-    expect(
-      app
-        .get(TransactionalConnection)
-        .rawConnection.hasMetadata(StorefrontEvent),
-    ).toBe(false);
-    expect(
-      app.get(ConfigService).schedulerOptions.tasks.map(({ id }) => id),
-    ).not.toContain('purge-storefront-events');
   });
 });

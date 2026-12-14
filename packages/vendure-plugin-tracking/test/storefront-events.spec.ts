@@ -47,10 +47,7 @@ const { adminClient, server, shopClient } = createTestEnvironment(config);
 const collectorUrl = `http://localhost:${port}/storefront-events`;
 
 beforeAll(async () => {
-  registerInitializer(
-    'sqljs',
-    new SqljsInitializer('__data__/storefront-events'),
-  );
+  registerInitializer('sqljs', new SqljsInitializer('__data__'));
   await server.init({
     initialData,
     productsCsvPath: '../test/src/products-import.csv',

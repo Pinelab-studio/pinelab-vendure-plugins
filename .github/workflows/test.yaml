@@ -92,6 +92,10 @@ jobs:
       - name: Install Chrome for Puppeteer (invoices plugin only)
         # if: ${{ matrix.package == 'packages/vendure-plugin-invoices/' }}
         run: npx puppeteer browsers install chrome
+      - name: Install Playwright Chromium for Simple CMS
+        if: ${{ matrix.package == 'packages/vendure-plugin-simple-cms/' }}
+        working-directory: ${{ matrix.package }}
+        run: yarn playwright install --with-deps --only-shell chromium
       - name: Build
         run: cd ${{ matrix.package }} && yarn build
       - name: Test
