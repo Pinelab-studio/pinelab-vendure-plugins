@@ -1,6 +1,6 @@
 {
   "name": "@pinelab/vendure-plugin-tracking",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Connect UTM parameters directly to your orders, to prevent double-attribution caused by silo'ed marketing platforms",
   "keywords": [
     "vendure",

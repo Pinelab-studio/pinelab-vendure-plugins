@@ -1,3 +1,8 @@
+# 2.1.0 (2026-12-15)
+
+- Added opt-in tracking for custom storefront events, with configurable retention.
+- Added opt-in scheduled SQL jobs to refresh analytics tables.
+
 # 2.0.0 (2026-12-12)
 
 - Renamed `@pinelab/vendure-plugin-utm-tracker` to `@pinelab/vendure-plugin-tracking` and `UTMTrackerPlugin` to `TrackingPlugin`.
