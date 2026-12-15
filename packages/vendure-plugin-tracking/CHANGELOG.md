@@ -1,6 +1,12 @@
-# 1.7.2 (2026-12-12)
+# 2.1.0 (2026-12-15)
 
-- Add a deprecation notice and link to the replacement Tracking plugin.
+- Added opt-in tracking for custom storefront events, with configurable retention.
+- Added opt-in scheduled SQL jobs to refresh analytics tables.
+
+# 2.0.0 (2026-12-12)
+
+- Renamed `@pinelab/vendure-plugin-utm-tracker` to `@pinelab/vendure-plugin-tracking` and `UTMTrackerPlugin` to `TrackingPlugin`.
+- Breaking: Move existing UTM configuration under `TrackingPlugin.init({ utm: { ... } })`. Existing UTM records and GraphQL operations are unchanged; no database migration is needed for the rename.
 
 # 1.7.1 (2026-10-21)
 

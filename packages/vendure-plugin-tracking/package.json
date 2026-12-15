@@ -1,6 +1,6 @@
 {
-  "name": "@pinelab/vendure-plugin-utm-tracker",
-  "version": "1.7.2",
+  "name": "@pinelab/vendure-plugin-tracking",
+  "version": "2.1.0",
   "description": "Connect UTM parameters directly to your orders, to prevent double-attribution caused by silo'ed marketing platforms",
   "keywords": [
     "vendure",
@@ -36,6 +36,7 @@
     "lint": "biome check ."
   },
   "dependencies": {
-    "catch-unknown": "^2.0.0"
+    "express-rate-limit": "^8.2.1",
+    "zod": "^4.4.3"
   }
 }

@@ -10,18 +10,18 @@ import {
   TransactionalConnection,
   UserInputError,
 } from '@vendure/core';
-import { asError } from 'catch-unknown';
 import { IsNull } from 'typeorm';
-import { loggerCtx, UTM_TRACKER_PLUGIN_OPTIONS } from '../constants';
+import { loggerCtx, UTM_TRACKER_OPTIONS } from '../../constants';
 import { UtmOrderParameter } from '../entities/utm-order-parameter.entity';
-import { UTMParameterInput, UTMTrackerPluginInitOptions } from '../types';
+import { UTMParameterInput, UTMTrackerOptions } from '../types';
+import { asError } from './util';
 
 @Injectable()
 export class UTMTrackerService implements OnApplicationBootstrap {
   constructor(
     private readonly connection: TransactionalConnection,
-    @Inject(UTM_TRACKER_PLUGIN_OPTIONS)
-    private readonly options: UTMTrackerPluginInitOptions,
+    @Inject(UTM_TRACKER_OPTIONS)
+    private readonly options: UTMTrackerOptions,
     private readonly activeOrderService: ActiveOrderService,
     private readonly eventBus: EventBus,
   ) {}

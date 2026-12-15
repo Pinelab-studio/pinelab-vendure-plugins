@@ -16,6 +16,10 @@
 - Use Vendure's style and colors so extensions have the same look and feel as existing components.
 - Use `defineDashboardExtension` to register dashboard extensions.
 
+## Testing
+
+- Cache SQLite test databases directly in the package's `__data__` directory. Do not use any other directory.
+
 ## Versioning
 
 - Use semantic versioning for packages.
