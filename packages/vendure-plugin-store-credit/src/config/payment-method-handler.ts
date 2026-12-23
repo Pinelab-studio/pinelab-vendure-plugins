@@ -35,34 +35,37 @@ export const storeCreditPaymentHandler = new PaymentMethodHandler({
         'Wallet ID or Gift Card Code is required as input metadata',
       );
     }
-    const metadataAmount = metadata.amount
-      ? parseInt(metadata.amount as string, 10)
-      : amount;
-    if (Number.isNaN(metadataAmount)) {
-      throw new UserInputError('Invalid number in metadata.amount');
+    const paymentAmount =
+      metadata.amount === undefined
+        ? amount
+        : typeof metadata.amount === 'string' ||
+            typeof metadata.amount === 'number'
+          ? Number(metadata.amount)
+          : NaN;
+    if (!Number.isInteger(paymentAmount) || paymentAmount <= 0) {
+      throw new UserInputError('Payment amount must be a positive integer');
     }
-    if (metadataAmount > amount) {
+    if (paymentAmount > amount) {
       throw new UserInputError(
         `You can not pay more than the order total of ${amount}`,
       );
     }
-    amount = metadataAmount ?? amount;
     try {
       await walletService.payWithStoreCredit(
         ctx,
         order,
-        amount,
+        paymentAmount,
         // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
         metadata,
       );
       return {
-        amount,
+        amount: paymentAmount,
         state: 'Settled',
         metadata,
       };
     } catch (err) {
       return {
-        amount,
+        amount: paymentAmount,
         state: 'Declined' as const,
         errorMessage: asError(err).message,
         metadata,

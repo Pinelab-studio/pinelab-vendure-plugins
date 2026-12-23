@@ -1,3 +1,7 @@
+# 2.1.1 (2026-12-23)
+
+- **Security:** Validate invalid store-credit payment amounts. Thanks to [Livio Victoriano](https://github.com/Gammaeater) for reporting this issue.
+
 # 2.1.0 (2026-08-06)
 
 - Allow creating gift cards via the Dashboard.

@@ -366,6 +366,30 @@ describe('Order with store credit payment', () => {
     expect(order.totalWithTax).toBe(155880);
   });
 
+  it.each(['0', '-500', '10.5', '100abc', ''])(
+    'Rejects invalid store-credit amount %j without changing the wallet balance',
+    async (amount) => {
+      const { wallet: before } = await adminClient.query(
+        GET_WALLET_WITH_ADJUSTMENTS,
+        { id: 1 },
+      );
+      await expect(
+        shopClient.query(AddPaymentToOrder, {
+          input: {
+            method: 'store-credit',
+            metadata: { walletId: 1, amount },
+          },
+        }),
+      ).rejects.toThrow('Payment amount must be a positive integer');
+      const { wallet: after } = await adminClient.query(
+        GET_WALLET_WITH_ADJUSTMENTS,
+        { id: 1 },
+      );
+      expect(after.balance).toBe(before.balance);
+      expect(after.adjustments.totalItems).toBe(before.adjustments.totalItems);
+    },
+  );
+
   it('Should partially pay for order with store-credit using amount input', async () => {
     const { wallet: walletBefore } = await adminClient.query(
       GET_WALLET_WITH_ADJUSTMENTS,

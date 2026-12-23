@@ -432,6 +432,9 @@ export class WalletService implements OnApplicationBootstrap {
     amount: number,
     metadata: PaymentMetadata,
   ) {
+    if (!Number.isInteger(amount) || amount <= 0) {
+      throw new UserInputError('Payment amount must be a positive integer');
+    }
     if (metadata.walletId) {
       await this.adjustBalanceForWallet(
         ctx,

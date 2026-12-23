@@ -5,6 +5,7 @@
 - **Keep features decoupled.** Avoid cross-feature imports and dependencies. Place shared functionality in a common module rather than making one feature depend on another.
 - Start each plugin README with a human-readable description—a single paragraph or bullet points explaining what the plugin does and how to use it.
 - Prefer built-in or ready-made configuration, strategies, services and React components supplied by Vendure over custom code, even if that means sacrificing some functionality.
+- **Regression-test the reported exploit.** When fixing a security or validation bug, include the exact reported input in the regression tests, not just similar invalid values.
 
 ## Vendure backend
 
