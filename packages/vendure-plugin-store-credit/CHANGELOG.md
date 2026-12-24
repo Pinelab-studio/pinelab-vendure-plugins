@@ -1,3 +1,9 @@
+# 3.0.0 (2026-12-24)
+
+- **Security:** Store only SHA-256 hashes for newly issued gift card codes. Plaintext is available at creation for delivery, but is no longer written to order lines, order notes, or payment metadata. Legacy codes remain redeemable.
+- The Dashboard shows new codes once and lets admins find original and replacement cards by order reference.
+- **Migration required:** Generate and apply a migration in the consuming project. Keep the existing `code` column and its unique index for legacy cards. Email integrations that used `OrderLine.giftCardCodes` must switch to `GiftCardsCreatedEvent`.
+
 # 2.1.2 (2026-12-24)
 
 - **Security:** Move `wallet(id)` from the Shop API to the Admin API, where it requires `ReadCustomer`. The Shop API still supports `walletByCode`.

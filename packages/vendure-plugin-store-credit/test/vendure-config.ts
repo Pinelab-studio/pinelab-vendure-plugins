@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import {
   DefaultLogger,
@@ -30,7 +31,7 @@ export const config: VendureConfig = mergeConfig(testConfig, {
     StoreCreditPlugin.init({
       createGiftCardWallet: async () => ({
         price: 1000,
-        cardCode: `GIFT-DEMO-${Date.now()}`,
+        cardCode: randomUUID(),
       }),
     }),
     DefaultSearchPlugin,

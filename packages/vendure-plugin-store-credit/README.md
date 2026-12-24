@@ -162,7 +162,11 @@ StoreCreditPlugin.init({
 
 The hook is called **once for each quantity per order line item**. For example, if an order has 1 order line with a giftcard, and the quantity is 3, the hook is invoked 3 times, allowing you to return a different `cardCode` for each individual gift card.
 
-The generated gift card codes are saved to the order line's `giftCardCodes` custom field, so you can reference them later (e.g. for email delivery or customer notifications).
+Subscribe to `GiftCardsCreatedEvent` to deliver automatically issued gift cards by email. The event fires once per order and `event.wallets[].code` contains the final plaintext code for each wallet. Use it for delivery only: do not save it in order fields, notes, logs, or delivery metadata. The `OrderLine.giftCardCodes` custom field remains available for historical data but is no longer populated on new orders.
+
+For manual issuance, go to **Marketing → Gift Cards → Create Gift Card**. Enter a code and initial balance, plus an optional **Created for order** reference and internal **Note**. Copy the code from the one-time popup before closing it. Via the Admin API, pass `code` to `createWallet` and request `code` in the mutation response. The new wallet starts at zero; use `adjustBalanceForWallet` to fund it. Subsequent queries return `null` for the code on newly issued cards.
+
+Automatically issued cards record the purchase order code in `createdForOrder`. Admins can search by this value in the Dashboard or filter `giftCardWallets` by `createdForOrder` in the Admin API. The order reference and note are not exposed in the Shop API.
 
 ### Paying with a gift card code
 
@@ -201,13 +205,7 @@ mutation {
 
 ## Gift card code security
 
-Gift card wallets are identified by their `code`. Treat this code like cash:
-anyone who knows the code can spend the wallet. It is the responsibility of the
-consuming project (via the `createGiftCardWallet` strategy) to make sure the
-returned `cardCode` is sufficiently unguessable — use a cryptographically
-secure random generator (e.g. `crypto.randomUUID()` or `generatePublicId()`
-from `@vendure/core`) and never derive the code from predictable data like
-order id or sequence numbers.
+The wallet ID identifies the wallet; the code authorizes spending. Treat the code like cash. Newly issued codes are stored as SHA-256 hashes so a database disclosure does not directly reveal redeemable codes. Hashing does not make predictable codes safe. Use cryptographically secure randomness (for example, `crypto.randomUUID()`) for both manual codes and codes from `createGiftCardWallet`. Do not derive codes from order IDs, sequence numbers, or other predictable data.
 
 The `walletByCode` query has a few safeguards to reduce enumeration risk:
 
@@ -216,6 +214,20 @@ The `walletByCode` query has a few safeguards to reduce enumeration risk:
 - it returns `null` for unknown codes (instead of throwing) so the API does not
   leak whether a given code exists;
 - lookups are channel-scoped.
+
+### Upgrading from plaintext codes
+
+Generate, review, and apply a database migration in your Vendure project before deploying the upgrade. The migration must add nullable `hashedCode`, `createdForOrder`, and `note` columns, a unique index on `hashedCode`, and an index on `createdForOrder`. Keep the existing `code` column and its unique index: the plugin uses it to redeem legacy cards without rewriting their records. Historical order data is untouched, and legacy cards are not automatically backfilled with an order reference. Rebuild the Dashboard after upgrading.
+
+### Lost gift card recovery
+
+New codes cannot be recovered after creation. To replace a lost card:
+
+1. Obtain and verify the original purchase order.
+2. In **Gift Cards**, search for the original order code. Identify the correct wallet by ID and record its remaining balance.
+3. Adjust the old wallet's balance to zero.
+4. Create a replacement card for the remaining balance using a new secure code. Enter the original order code in **Created for order** and optionally record the old wallet ID in **Note**.
+5. Copy the code from the one-time popup and deliver it securely to the customer.
 
 # Helper scripts
 

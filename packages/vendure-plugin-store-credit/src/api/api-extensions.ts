@@ -71,11 +71,23 @@ export const adminApiExtensions = gql`
     mutatedBy: User
   }
 
+  extend type Wallet {
+    createdForOrder: String
+    note: String
+  }
+
+  extend input WalletListFilter {
+    createdForOrder: StringOperators
+    _or: [WalletListFilter!]
+  }
+
   input CreateWalletInput {
     customerId: ID
     name: String!
     code: String
     metadata: JSON
+    createdForOrder: String
+    note: String
   }
 
   input AdjustBalanceForWalletInput {

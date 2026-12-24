@@ -10,7 +10,7 @@ import WalletAdjustmentCard from './WalletAdjustmentCard';
 import { WalletAdjustmentDialog } from './WalletAdjustmentDialog';
 
 interface WalletCardProps {
-  wallet: Wallet;
+  wallet: Pick<Wallet, 'id' | 'name' | 'balance' | 'currencyCode'>;
   isCollapsed: boolean;
 }
 

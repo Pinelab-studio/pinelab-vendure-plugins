@@ -35,11 +35,32 @@ export class Wallet extends VendureEntity implements ChannelAware {
   name!: string;
 
   @Index({ unique: true })
-  @Column({
-    type: 'varchar',
-    nullable: true,
-  })
-  code?: string;
+  @Column({ name: 'code', type: 'varchar', nullable: true })
+  legacyCode?: string | null;
+
+  @Index({ unique: true })
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  hashedCode?: string;
+
+  @Index()
+  @Column({ type: 'varchar', nullable: true })
+  createdForOrder?: string;
+
+  @Column({ type: 'text', nullable: true })
+  note?: string;
+
+  private issuedCode?: string;
+
+  /**
+   * Code is only available on creation of giftcards. After that, only hashedCode is available
+   */
+  get code(): string | undefined {
+    return this.issuedCode ?? this.legacyCode ?? undefined;
+  }
+
+  set code(code: string | undefined) {
+    this.issuedCode = code;
+  }
 
   @Column()
   currencyCode!: string;

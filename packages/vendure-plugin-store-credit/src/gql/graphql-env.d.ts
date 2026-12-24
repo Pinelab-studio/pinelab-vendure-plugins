@@ -5784,6 +5784,16 @@ export type introspection_types = {
         type: { kind: 'SCALAR'; name: 'JSON'; ofType: null };
         defaultValue: null;
       },
+      {
+        name: 'createdForOrder';
+        type: { kind: 'SCALAR'; name: 'String'; ofType: null };
+        defaultValue: null;
+      },
+      {
+        name: 'note';
+        type: { kind: 'SCALAR'; name: 'String'; ofType: null };
+        defaultValue: null;
+      },
     ];
   };
   CreateZoneInput: {
@@ -11132,121 +11142,6 @@ export type introspection_types = {
         };
       };
     };
-  };
-  MetricInterval: { name: 'MetricInterval'; enumValues: 'Daily' };
-  MetricSummary: {
-    kind: 'OBJECT';
-    name: 'MetricSummary';
-    fields: {
-      entries: {
-        name: 'entries';
-        type: {
-          kind: 'NON_NULL';
-          name: never;
-          ofType: {
-            kind: 'LIST';
-            name: never;
-            ofType: {
-              kind: 'NON_NULL';
-              name: never;
-              ofType: {
-                kind: 'OBJECT';
-                name: 'MetricSummaryEntry';
-                ofType: null;
-              };
-            };
-          };
-        };
-      };
-      interval: {
-        name: 'interval';
-        type: {
-          kind: 'NON_NULL';
-          name: never;
-          ofType: { kind: 'ENUM'; name: 'MetricInterval'; ofType: null };
-        };
-      };
-      title: {
-        name: 'title';
-        type: {
-          kind: 'NON_NULL';
-          name: never;
-          ofType: { kind: 'SCALAR'; name: 'String'; ofType: null };
-        };
-      };
-      type: {
-        name: 'type';
-        type: {
-          kind: 'NON_NULL';
-          name: never;
-          ofType: { kind: 'ENUM'; name: 'MetricType'; ofType: null };
-        };
-      };
-    };
-  };
-  MetricSummaryEntry: {
-    kind: 'OBJECT';
-    name: 'MetricSummaryEntry';
-    fields: {
-      label: {
-        name: 'label';
-        type: {
-          kind: 'NON_NULL';
-          name: never;
-          ofType: { kind: 'SCALAR'; name: 'String'; ofType: null };
-        };
-      };
-      value: {
-        name: 'value';
-        type: {
-          kind: 'NON_NULL';
-          name: never;
-          ofType: { kind: 'SCALAR'; name: 'Float'; ofType: null };
-        };
-      };
-    };
-  };
-  MetricSummaryInput: {
-    kind: 'INPUT_OBJECT';
-    name: 'MetricSummaryInput';
-    isOneOf: false;
-    inputFields: [
-      {
-        name: 'interval';
-        type: {
-          kind: 'NON_NULL';
-          name: never;
-          ofType: { kind: 'ENUM'; name: 'MetricInterval'; ofType: null };
-        };
-        defaultValue: null;
-      },
-      {
-        name: 'types';
-        type: {
-          kind: 'NON_NULL';
-          name: never;
-          ofType: {
-            kind: 'LIST';
-            name: never;
-            ofType: {
-              kind: 'NON_NULL';
-              name: never;
-              ofType: { kind: 'ENUM'; name: 'MetricType'; ofType: null };
-            };
-          };
-        };
-        defaultValue: null;
-      },
-      {
-        name: 'refresh';
-        type: { kind: 'SCALAR'; name: 'Boolean'; ofType: null };
-        defaultValue: null;
-      },
-    ];
-  };
-  MetricType: {
-    name: 'MetricType';
-    enumValues: 'OrderCount' | 'OrderTotal' | 'AverageOrderValue';
   };
   MimeTypeError: {
     kind: 'OBJECT';
@@ -19221,22 +19116,6 @@ export type introspection_types = {
         name: 'me';
         type: { kind: 'OBJECT'; name: 'CurrentUser'; ofType: null };
       };
-      metricSummary: {
-        name: 'metricSummary';
-        type: {
-          kind: 'NON_NULL';
-          name: never;
-          ofType: {
-            kind: 'LIST';
-            name: never;
-            ofType: {
-              kind: 'NON_NULL';
-              name: never;
-              ofType: { kind: 'OBJECT'; name: 'MetricSummary'; ofType: null };
-            };
-          };
-        };
-      };
       order: {
         name: 'order';
         type: { kind: 'OBJECT'; name: 'Order'; ofType: null };
@@ -26784,6 +26663,10 @@ export type introspection_types = {
           ofType: { kind: 'SCALAR'; name: 'DateTime'; ofType: null };
         };
       };
+      createdForOrder: {
+        name: 'createdForOrder';
+        type: { kind: 'SCALAR'; name: 'String'; ofType: null };
+      };
       currencyCode: {
         name: 'currencyCode';
         type: {
@@ -26811,6 +26694,10 @@ export type introspection_types = {
           name: never;
           ofType: { kind: 'SCALAR'; name: 'String'; ofType: null };
         };
+      };
+      note: {
+        name: 'note';
+        type: { kind: 'SCALAR'; name: 'String'; ofType: null };
       };
       updatedAt: {
         name: 'updatedAt';
@@ -27093,6 +26980,16 @@ export type introspection_types = {
         defaultValue: null;
       },
       {
+        name: 'createdForOrder';
+        type: { kind: 'INPUT_OBJECT'; name: 'StringOperators'; ofType: null };
+        defaultValue: null;
+      },
+      {
+        name: 'note';
+        type: { kind: 'INPUT_OBJECT'; name: 'StringOperators'; ofType: null };
+        defaultValue: null;
+      },
+      {
         name: '_and';
         type: {
           kind: 'LIST';
@@ -27168,6 +27065,28 @@ export type introspection_types = {
         type: { kind: 'INPUT_OBJECT'; name: 'StringOperators'; ofType: null };
         defaultValue: null;
       },
+      {
+        name: 'createdForOrder';
+        type: { kind: 'INPUT_OBJECT'; name: 'StringOperators'; ofType: null };
+        defaultValue: null;
+      },
+      {
+        name: '_or';
+        type: {
+          kind: 'LIST';
+          name: never;
+          ofType: {
+            kind: 'NON_NULL';
+            name: never;
+            ofType: {
+              kind: 'INPUT_OBJECT';
+              name: 'WalletListFilter';
+              ofType: null;
+            };
+          };
+        };
+        defaultValue: null;
+      },
     ];
   };
   WalletListOptions: {
@@ -27234,6 +27153,16 @@ export type introspection_types = {
       },
       {
         name: 'balance';
+        type: { kind: 'ENUM'; name: 'SortOrder'; ofType: null };
+        defaultValue: null;
+      },
+      {
+        name: 'createdForOrder';
+        type: { kind: 'ENUM'; name: 'SortOrder'; ofType: null };
+        defaultValue: null;
+      },
+      {
+        name: 'note';
         type: { kind: 'ENUM'; name: 'SortOrder'; ofType: null };
         defaultValue: null;
       },
@@ -27468,6 +27397,8 @@ export type introspection = {
   subscription: never;
   types: introspection_types;
 };
+
+import * as gqlTada from 'gql.tada';
 
 declare module 'gql.tada' {
   interface setupSchema {

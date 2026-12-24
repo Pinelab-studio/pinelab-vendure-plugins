@@ -50,8 +50,9 @@ export const storeCreditPaymentHandler = new PaymentMethodHandler({
         `You can not pay more than the order total of ${amount}`,
       );
     }
+    const { giftCardCode, ...paymentMetadata } = metadata;
     try {
-      await walletService.payWithStoreCredit(
+      const walletId = await walletService.payWithStoreCredit(
         ctx,
         order,
         paymentAmount,
@@ -61,14 +62,16 @@ export const storeCreditPaymentHandler = new PaymentMethodHandler({
       return {
         amount: paymentAmount,
         state: 'Settled',
-        metadata,
+        metadata: giftCardCode
+          ? { walletId }
+          : { ...paymentMetadata, walletId },
       };
     } catch (err) {
       return {
         amount: paymentAmount,
         state: 'Declined' as const,
         errorMessage: asError(err).message,
-        metadata,
+        metadata: giftCardCode ? {} : paymentMetadata,
       };
     }
   },
