@@ -1,8 +1,12 @@
 import { expect, test } from '@playwright/test';
 
+test('homepage uses the Vendure Plugins & Guides title', async ({ page }) => {
+  await page.goto('/');
+  await expect(page).toHaveTitle('Vendure Plugins & Guides');
+});
+
 test('homepage presents Pinelab Engineering branding', async ({ page }) => {
   await page.goto('/');
-  await expect(page).toHaveTitle(/Pinelab Engineering/);
   await expect(
     page
       .locator('header')
