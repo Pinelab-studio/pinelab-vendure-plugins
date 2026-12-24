@@ -390,6 +390,29 @@ describe('Order with store credit payment', () => {
     },
   );
 
+  it('Declines payment with both a wallet ID and a gift card code without debiting the wallet', async () => {
+    const { wallet: before } = await adminClient.query(
+      GET_WALLET_WITH_ADJUSTMENTS,
+      { id: 1 },
+    );
+    const { addPaymentToOrder } = await shopClient.query(AddPaymentToOrder, {
+      input: {
+        method: 'store-credit',
+        metadata: { walletId: 1, giftCardCode: 'UNRECOGNIZED', amount: 50 },
+      },
+    });
+    expect(addPaymentToOrder.errorCode).toBe('PAYMENT_DECLINED_ERROR');
+    const { wallet: after } = await adminClient.query(
+      GET_WALLET_WITH_ADJUSTMENTS,
+      { id: 1 },
+    );
+    expect(after.balance).toBe(before.balance);
+    expect(after.adjustments.totalItems).toBe(before.adjustments.totalItems);
+    expect(addPaymentToOrder.paymentErrorMessage).toBe(
+      'Provide either a wallet ID or a gift card code, not both',
+    );
+  });
+
   it('Should partially pay for order with store-credit using amount input', async () => {
     const { wallet: walletBefore } = await adminClient.query(
       GET_WALLET_WITH_ADJUSTMENTS,
@@ -551,7 +574,7 @@ describe('Channel awareness', () => {
     );
     expect(err?.errorCode).toBe('PAYMENT_DECLINED_ERROR');
     expect(err?.paymentErrorMessage).toBe(
-      'Wallet with id 4 is not assigned to the current channel',
+      'Wallet is not available for payment',
     );
   });
 
@@ -1185,7 +1208,7 @@ describe('Auto-creation on OrderPlacedEvent', () => {
     );
   });
 
-  it('Should allow a different customer to pay with an auto-created gift card', async () => {
+  it('Requires a gift card code to redeem an auto-created gift card at guest checkout', async () => {
     shopClient.setChannelToken(E2E_DEFAULT_CHANNEL_TOKEN);
     adminClient.setChannelToken(E2E_DEFAULT_CHANNEL_TOKEN);
     const eventBus = server.app.get(EventBus);
@@ -1215,7 +1238,6 @@ describe('Auto-creation on OrderPlacedEvent', () => {
     expect(giftCardWallet.code).toMatch(/^8pZ2nL9qX5mB/);
     expect(giftCardWallet.balance).toBe(100);
 
-    // A different (anonymous) customer uses the gift card to pay for a different order
     await shopClient.asAnonymousUser();
     const order = await addItem(shopClient, 'T_1', 1);
     const { setCustomerForOrder } = await shopClient.query(
@@ -1260,6 +1282,30 @@ describe('Auto-creation on OrderPlacedEvent', () => {
       GET_WALLET_WITH_ADJUSTMENTS,
       { id: giftCardWallet.id },
     );
+
+    const { addPaymentToOrder: declined } = await shopClient.query(
+      AddPaymentToOrder,
+      {
+        input: {
+          method: 'store-credit',
+          metadata: { walletId: giftCardWallet.id, amount: 50 },
+        },
+      },
+    );
+    expect(declined.errorCode).toBe('PAYMENT_DECLINED_ERROR');
+    const { wallet: walletAfterDecline } = await adminClient.query(
+      GET_WALLET_WITH_ADJUSTMENTS,
+      { id: giftCardWallet.id },
+    );
+    expect(walletAfterDecline.balance).toBe(walletBefore.balance);
+    expect(walletAfterDecline.adjustments.totalItems).toBe(
+      walletBefore.adjustments.totalItems,
+    );
+
+    const { walletByCode } = await shopClient.query(GET_WALLET_BY_CODE, {
+      code: giftCardWallet.code,
+    });
+    expect(walletByCode.id).toBe(walletBefore.id);
 
     const { addPaymentToOrder } = await shopClient.query(AddPaymentToOrder, {
       input: {
@@ -1323,7 +1369,10 @@ describe('Auto-creation on OrderPlacedEvent', () => {
     const { addPaymentToOrder } = await shopClient.query(AddPaymentToOrder, {
       input: {
         method: 'store-credit',
-        metadata: { walletId: wallet.id, amount: 100_000 },
+        metadata: {
+          walletId: String(wallet.id).replace('T_', ''),
+          amount: 100_000,
+        },
       },
     });
 
@@ -1667,18 +1716,12 @@ describe('Gift Card Wallet Channel awareness', () => {
         input: {
           method: 'store-credit',
           metadata: {
-            walletId: String(walletForChannel6.id).replace('T_', ''),
-          }, // wallet from channel 6, while we are in channel 6
+            giftCardCode: walletForChannel6.code,
+          },
         },
       },
     );
     expect(err?.errorCode).toBe('PAYMENT_DECLINED_ERROR');
-    expect(err?.paymentErrorMessage).toBe(
-      `Wallet with id ${String(walletForChannel6.id).replace(
-        'T_',
-        '',
-      )} is not assigned to the current channel`,
-    );
   });
 
   it('Should be allowed to pay with wallet from matching channel', async () => {
@@ -1687,8 +1730,8 @@ describe('Gift Card Wallet Channel awareness', () => {
       input: {
         method: 'store-credit',
         metadata: {
-          walletId: String(walletForChannel5.id).replace('T_', ''),
-        }, // wallet from channel 5, while we are in channel 5
+          giftCardCode: walletForChannel5.code,
+        },
       },
     });
     expect(addPaymentToOrder?.errorCode).toBeUndefined();
@@ -1714,6 +1757,29 @@ describe('Gift Card Wallet Channel awareness', () => {
     expect(err?.errorCode).toBe('PAYMENT_DECLINED_ERROR');
   });
 });
+
+it('Does not expose wallet lookup by ID on the Shop API', async () => {
+  await expect(
+    shopClient.query(GET_SHOP_WALLET_BY_ID, { id: 1 }),
+  ).rejects.toThrow('Cannot query field "wallet" on type "Query"');
+});
+
+const GET_SHOP_WALLET_BY_ID = gql`
+  query GetShopWalletById($id: ID!) {
+    wallet(id: $id) {
+      id
+      name
+      code
+      balance
+      adjustments {
+        items {
+          amount
+          description
+        }
+      }
+    }
+  }
+`;
 
 /**
  * Creates a wallet for a given channel and adjusts the balance to 1000000.

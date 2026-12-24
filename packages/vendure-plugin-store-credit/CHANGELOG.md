@@ -1,3 +1,8 @@
+# 2.1.2 (2026-12-24)
+
+- **Security:** Move `wallet(id)` from the Shop API to the Admin API, where it requires `ReadCustomer`. The Shop API still supports `walletByCode`.
+- **Security:** Require wallet ownership for Shop API payments by wallet ID. Guests can still redeem gift cards by code.
+
 # 2.1.1 (2026-12-23)
 
 - **Security:** Validate invalid store-credit payment amounts. Thanks to [Livio Victoriano](https://github.com/Gammaeater) for reporting this issue.

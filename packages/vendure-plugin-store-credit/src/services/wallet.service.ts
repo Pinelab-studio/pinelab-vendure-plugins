@@ -435,11 +435,23 @@ export class WalletService implements OnApplicationBootstrap {
     if (!Number.isInteger(amount) || amount <= 0) {
       throw new UserInputError('Payment amount must be a positive integer');
     }
+    if (metadata.walletId && metadata.giftCardCode) {
+      throw new UserInputError(
+        'Provide either a wallet ID or a gift card code, not both',
+      );
+    }
     if (metadata.walletId) {
+      const walletId = metadata.walletId as ID;
+      if (
+        ctx.apiType === 'shop' &&
+        !(await this.findOwnedWallet(ctx, walletId))
+      ) {
+        throw new UserInputError('Wallet is not available for payment');
+      }
       await this.adjustBalanceForWallet(
         ctx,
         -1 * amount,
-        metadata.walletId as ID,
+        walletId,
         `Paid for order ${order.code}`,
       );
     }
@@ -478,6 +490,22 @@ export class WalletService implements OnApplicationBootstrap {
       },
     );
     return wallet;
+  }
+
+  private async findOwnedWallet(
+    ctx: RequestContext,
+    walletId: ID,
+  ): Promise<Wallet | undefined> {
+    if (!ctx.activeUserId) {
+      return undefined;
+    }
+    return this.connection.findOneInChannel(
+      ctx,
+      Wallet,
+      walletId,
+      ctx.channelId,
+      { where: { customer: { user: { id: ctx.activeUserId } } } },
+    );
   }
 
   async findByCode(

@@ -73,9 +73,24 @@ mutation RefundToStoreCredit($paymentId: ID!, $walletId: ID!) {
 
 To refund a payment that was made with store credit, you can use the built-in `refundOrder` mutation supplied by Vendure. In this case it will refund the store credit to the same wallet that was used to make the payment.
 
+### Look up a wallet by ID
+
+The `wallet(id)` query is Admin API only and requires the `ReadCustomer` permission.
+
+```graphql
+query Wallet($id: ID!) {
+  wallet(id: $id) {
+    id
+    name
+    balance
+    currencyCode
+  }
+}
+```
+
 ## Storefront usage
 
-Customers can pay for orders using their store credit balance.
+Signed-in customers can pay for orders using the ID of a wallet they own.
 
 ```graphql
 mutation {
@@ -130,23 +145,7 @@ query MyWallets {
 }
 ```
 
-Or query a single wallet by ID:
-
-```graphql
-query Wallet($id: ID!) {
-  wallet(id: $id) {
-    id
-    name
-    balance
-    currencyCode
-    adjustments {
-      id
-      amount
-      createdAt
-    }
-  }
-}
-```
+The Shop API does not expose `wallet(id)`. Use `activeCustomer.wallets` for store credit or `walletByCode(code: ...)` to look up a gift card during an active checkout.
 
 ## Gift cards
 

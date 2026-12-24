@@ -24,8 +24,8 @@
 
 ## Database migrations
 
-- Include a typeorm migration file as part of your implementation
-- NEVER run a migration without explicit user approval.
+- If the database schema changed (new entity, new column/field or removal) instruct the user to generate a migration file.
+- Never run or generate any migrations yourself
 
 ## Test through the API
 
