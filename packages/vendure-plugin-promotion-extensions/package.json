@@ -3,7 +3,7 @@
   "version": "0.3.0",
   "description": "A collection of different promotion actions and conditions for Vendure",
   "author": "Martijn van de Brug <martijn@pinelab.studio>",
-  "homepage": "https://plugins.pinelab.studio/",
+  "homepage": "https://engineering.pinelab.studio/",
   "repository": "https://github.com/Pinelab-studio/pinelab-vendure-plugins",
   "license": "MIT",
   "private": false,
@@ -22,6 +22,6 @@
     "start": "ts-node --swc test/dev-server.ts",
     "serve": "nodemon --exec ts-node --swc test/dev-server.ts",
     "test": "vitest run --bail 1",
-    "lint": "eslint ."
+    "lint": "biome check ."
   }
 }

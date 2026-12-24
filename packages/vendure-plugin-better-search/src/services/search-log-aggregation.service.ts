@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import {
   CacheService,
@@ -6,12 +7,14 @@ import {
   RequestContext,
   TransactionalConnection,
 } from '@vendure/core';
-import { createHash } from 'node:crypto';
-import { BETTER_SEARCH_PLUGIN_OPTIONS } from '../constants';
+import type { Repository } from 'typeorm';
 import {
   SearchLogAggregate,
   SearchLogAggregateListOptions,
 } from '../api/generated/graphql';
+import { BETTER_SEARCH_PLUGIN_OPTIONS } from '../constants';
+import { BetterSearchLog } from '../entities/better-search-log.entity';
+import { BetterSearchOptions } from '../types';
 
 type CachedAggregateList = {
   totalItems: number;
@@ -19,12 +22,10 @@ type CachedAggregateList = {
     Omit<SearchLogAggregate, 'lastSearchedAt'> & { lastSearchedAt: string }
   >;
 };
-import { BetterSearchLog } from '../entities/better-search-log.entity';
-import { BetterSearchOptions } from '../types';
 
 /** Restores DateTime values consistently after JSON cache serialization. */
 function hydrate(
-  result: CachedAggregateList
+  result: CachedAggregateList,
 ): PaginatedList<SearchLogAggregate> {
   return {
     ...result,
@@ -36,14 +37,24 @@ function hydrate(
 }
 
 type Filter = Record<string, unknown>;
+type BindValue = (operand: unknown) => string;
 const fields = [
-  'id',
   'term',
   'searchCount',
   'lastSearchedAt',
   'resultCount',
   'languageCode',
 ];
+const comparisons = new Map([
+  ['eq', '='],
+  ['notEq', '<>'],
+  ['lt', '<'],
+  ['lte', '<='],
+  ['gt', '>'],
+  ['gte', '>='],
+  ['before', '<'],
+  ['after', '>'],
+]);
 
 /** Canonicalizes list options for independent, deterministic cache keys. */
 function canonical(value: unknown): unknown {
@@ -53,7 +64,7 @@ function canonical(value: unknown): unknown {
   return Object.fromEntries(
     Object.entries(value)
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([key, item]) => [key, canonical(item)])
+      .map(([key, item]) => [key, canonical(item)]),
   );
 }
 
@@ -72,33 +83,178 @@ export function splitAggregateFilter(filter: Filter): [Filter, Filter] {
       continue;
     }
     if (!Array.isArray(value)) throw new Error(`Invalid ${key} filter`);
-    const parts = value.map((item) => splitAggregateFilter(item as Filter));
-    if (
-      key === '_or' &&
-      parts.some(([date]) => Object.keys(date).length) &&
-      parts.some(([, aggregate]) => Object.keys(aggregate).length)
-    ) {
-      throw new Error(
-        'Date and aggregate filters cannot be combined inside _or'
-      );
-    }
-    const dateParts = parts.map(([date]) => date);
-    const aggregateParts = parts.map(([, aggregate]) => aggregate);
-    if (dateParts.some((item) => Object.keys(item).length))
-      dates[key] =
-        key === '_or'
-          ? dateParts
-          : dateParts.filter((item) => Object.keys(item).length);
-    if (
-      aggregateParts.some((item) => Object.keys(item).length) ||
-      !parts.length
-    )
-      aggregates[key] =
-        key === '_or'
-          ? aggregateParts
-          : aggregateParts.filter((item) => Object.keys(item).length);
+    const [dateParts, aggregateParts] = splitAggregateGroup(key, value);
+    if (dateParts.length) dates[key] = dateParts;
+    if (aggregateParts.length || !value.length)
+      aggregates[key] = aggregateParts;
   }
   return [dates, aggregates];
+}
+
+function splitAggregateGroup(
+  key: '_and' | '_or',
+  filters: Filter[],
+): [Filter[], Filter[]] {
+  const parts = filters.map(splitAggregateFilter);
+  const dates = parts.map(([date]) => date);
+  const aggregates = parts.map(([, aggregate]) => aggregate);
+  const hasFilters = (filter: Filter) => Object.keys(filter).length > 0;
+  if (key === '_and') {
+    return [dates.filter(hasFilters), aggregates.filter(hasFilters)];
+  }
+  const hasDates = dates.some(hasFilters);
+  const hasAggregates = aggregates.some(hasFilters);
+  if (hasDates && hasAggregates) {
+    throw new Error('Date and aggregate filters cannot be combined inside _or');
+  }
+  return [hasDates ? dates : [], hasAggregates ? aggregates : []];
+}
+
+/** Compiles allowlisted Vendure operators into parameterized SQL expressions. */
+function compileAggregateFilters(
+  repository: Repository<BetterSearchLog>,
+  options: SearchLogAggregateListOptions,
+) {
+  const {
+    driver,
+    options: { type },
+  } = repository.manager.connection;
+  const [dateFilter, aggregateFilter] = splitAggregateFilter(
+    options.filter ?? {},
+  );
+  let counter = 0;
+  const parameters: Record<string, unknown> = {};
+  const bind = (value: unknown) => {
+    const name = `filter${counter++}`;
+    parameters[name] = value;
+    return `:${name}`;
+  };
+  const bindDate = (operand: unknown) => {
+    if (operand == null) return bind(operand);
+    if (!(operand instanceof Date) && typeof operand !== 'string') {
+      throw new Error('Invalid aggregate date filter');
+    }
+    const timestamp = operand instanceof Date ? operand : new Date(operand);
+    if (!Number.isFinite(timestamp.getTime())) {
+      throw new Error('Invalid aggregate date filter');
+    }
+    return bind(
+      driver.preparePersistentValue(
+        timestamp,
+        repository.metadata.findColumnWithPropertyName('createdAt')!,
+      ),
+    );
+  };
+  function compileOperator(
+    column: string,
+    operator: string,
+    operand: unknown,
+    parameter: BindValue,
+  ): string {
+    const comparison = comparisons.get(operator);
+    if (comparison) return `${column} ${comparison} ${parameter(operand)}`;
+    switch (operator) {
+      case 'isNull':
+        return `${column} IS ${operand ? '' : 'NOT '}NULL`;
+      case 'between': {
+        const range = operand as { start: unknown; end: unknown };
+        return `${column} BETWEEN ${parameter(range.start)} AND ${parameter(range.end)}`;
+      }
+      case 'in':
+      case 'notIn':
+        return compileMembership(
+          column,
+          operand as unknown[],
+          operator === 'notIn',
+          parameter,
+        );
+      case 'regex':
+      case 'contains':
+      case 'notContains':
+        return compileTextFilter(column, operator, operand, type, bind);
+      default:
+        throw new Error(`Unsupported aggregate operator: ${operator}`);
+    }
+  }
+
+  function compile(
+    filter: Filter,
+    resolveColumn: (field: string) => string,
+    parameter: BindValue,
+  ): string {
+    const clauses = Object.entries(filter).flatMap(([field, value]) => {
+      if (field === '_and' || field === '_or') {
+        const children = (value as Filter[]).map((child) =>
+          compile(child, resolveColumn, parameter),
+        );
+        return compileLogicalGroup(field, children);
+      }
+      if (!fields.includes(field)) {
+        throw new Error(`Unsupported aggregate filter: ${field}`);
+      }
+      const column = resolveColumn(field);
+      return Object.entries(value as Filter)
+        .filter(([, operand]) => operand != null)
+        .map(([operator, operand]) =>
+          compileOperator(column, operator, operand, parameter),
+        );
+    });
+    const joiner = options.filterOperator === 'OR' ? ' OR ' : ' AND ';
+    return clauses.length ? `(${clauses.join(joiner)})` : '1=1';
+  }
+
+  const dateSql = compile(dateFilter, () => 'log.createdAt', bindDate);
+  const aggregateSql = compile(
+    aggregateFilter,
+    (field) => `aggregate.${driver.escape(field)}`,
+    bind,
+  );
+  if (
+    options.filterOperator === 'OR' &&
+    Object.keys(dateFilter).length &&
+    Object.keys(aggregateFilter).length
+  ) {
+    throw new Error(
+      'Date and aggregate filters cannot be combined with filterOperator OR',
+    );
+  }
+  return { dateSql, aggregateSql, parameters };
+}
+
+function compileLogicalGroup(operator: '_and' | '_or', children: string[]) {
+  const isConjunction = operator === '_and';
+  if (!children.length) return isConjunction ? '1=1' : '1=0';
+  return `(${children.join(isConjunction ? ' AND ' : ' OR ')})`;
+}
+
+function compileMembership(
+  column: string,
+  items: unknown[],
+  negated: boolean,
+  bind: BindValue,
+): string {
+  if (!items.length) return negated ? '1=1' : '1=0';
+  return `${column} ${negated ? 'NOT IN' : 'IN'} (${items.map(bind).join(', ')})`;
+}
+
+function compileTextFilter(
+  column: string,
+  operator: 'regex' | 'contains' | 'notContains',
+  operand: unknown,
+  database: string,
+  bind: BindValue,
+): string {
+  if (operator === 'regex') {
+    if (!['postgres', 'mysql', 'mariadb'].includes(database)) {
+      throw new Error('Regex aggregate filters require PostgreSQL or MySQL');
+    }
+    return `${column} ${database === 'postgres' ? '~' : 'REGEXP'} ${bind(operand)}`;
+  }
+  if (typeof operand !== 'string') {
+    throw new Error('Invalid aggregate string filter');
+  }
+  const pattern = `%${operand.replace(/[!%_]/g, '!$&')}%`;
+  return `${column} ${operator === 'notContains' ? 'NOT LIKE' : 'LIKE'} ${bind(pattern)} ESCAPE '!'`;
 }
 
 /** Computes retained search statistics in SQL and caches complete list responses. */
@@ -109,13 +265,13 @@ export class SearchLogAggregationService {
     private connection: TransactionalConnection,
     private cache: CacheService,
     private config: ConfigService,
-    @Inject(BETTER_SEARCH_PLUGIN_OPTIONS) private options: BetterSearchOptions
+    @Inject(BETTER_SEARCH_PLUGIN_OPTIONS) private options: BetterSearchOptions,
   ) {}
 
   /** Returns active-channel term groups with standard list options. */
   async findAll(
     ctx: RequestContext,
-    options: SearchLogAggregateListOptions = {}
+    options: SearchLogAggregateListOptions = {},
   ): Promise<PaginatedList<SearchLogAggregate>> {
     const take =
       options.take ?? Math.min(10, this.config.apiOptions.adminListQueryLimit);
@@ -131,7 +287,7 @@ export class SearchLogAggregationService {
     }
     const ttl = this.options.searchLogAggregationCacheTtlSeconds ?? 60;
     const key = `better-search:aggregates:v1:${ctx.channelId}:${createHash(
-      'sha256'
+      'sha256',
     )
       .update(JSON.stringify(canonical({ ...options, take, skip })))
       .digest('hex')}`;
@@ -139,144 +295,26 @@ export class SearchLogAggregationService {
       const cached = await this.cache.get<CachedAggregateList>(key);
       if (cached) return hydrate(cached);
     }
+    const result = await this.queryAggregates(ctx, options, take, skip);
+    if (ttl) await this.cache.set(key, result, { ttl: ttl * 1000 });
+    return hydrate(result);
+  }
+
+  private async queryAggregates(
+    ctx: RequestContext,
+    options: SearchLogAggregateListOptions,
+    take: number,
+    skip: number,
+  ): Promise<CachedAggregateList> {
     const repository = this.connection.getRepository(ctx, BetterSearchLog);
-    const escape = (name: string) =>
-      repository.manager.connection.driver.escape(name);
-    const [dateFilter, aggregateFilter] = splitAggregateFilter(
-      options.filter ?? {}
+    const {
+      driver,
+      options: { type },
+    } = repository.manager.connection;
+    const { dateSql, aggregateSql, parameters } = compileAggregateFilters(
+      repository,
+      options,
     );
-    let counter = 0;
-    const parameters: Record<string, unknown> = {};
-    const bind = (value: unknown) => {
-      const name = `filter${counter++}`;
-      parameters[name] = value;
-      return `:${name}`;
-    };
-    /** Compiles allowlisted Vendure operators into parameterized SQL expressions. */
-    const compile = (filter: Filter, date: boolean): string => {
-      const clauses: string[] = [];
-      for (const [field, value] of Object.entries(filter)) {
-        if (field === '_and' || field === '_or') {
-          const children = (value as Filter[]).map((child) =>
-            compile(child, date)
-          );
-          clauses.push(
-            children.length
-              ? `(${children.join(field === '_and' ? ' AND ' : ' OR ')})`
-              : field === '_and'
-              ? '1=1'
-              : '1=0'
-          );
-          continue;
-        }
-        if (!fields.includes(field) || field === 'id')
-          throw new Error(`Unsupported aggregate filter: ${field}`);
-        const column = date ? 'log.createdAt' : `aggregate.${escape(field)}`;
-        const parameter = (operand: unknown) => {
-          if (!date || operand == null) return bind(operand);
-          if (!(operand instanceof Date) && typeof operand !== 'string')
-            throw new Error('Invalid aggregate date filter');
-          const timestamp =
-            operand instanceof Date ? operand : new Date(operand);
-          if (!Number.isFinite(timestamp.getTime()))
-            throw new Error('Invalid aggregate date filter');
-          return bind(
-            repository.manager.connection.driver.preparePersistentValue(
-              timestamp,
-              repository.metadata.findColumnWithPropertyName('createdAt')!
-            )
-          );
-        };
-        for (const [operator, operand] of Object.entries(value as Filter)) {
-          if (operand == null) continue;
-          const comparisons: Record<string, string> = {
-            eq: '=',
-            notEq: '<>',
-            lt: '<',
-            lte: '<=',
-            gt: '>',
-            gte: '>=',
-            before: '<',
-            after: '>',
-          };
-          if (comparisons[operator]) {
-            clauses.push(
-              `${column} ${comparisons[operator]} ${parameter(operand)}`
-            );
-            continue;
-          }
-          if (operator === 'isNull') {
-            clauses.push(`${column} IS ${operand ? '' : 'NOT '}NULL`);
-            continue;
-          }
-          if (operator === 'between') {
-            const range = operand as { start: unknown; end: unknown };
-            clauses.push(
-              `${column} BETWEEN ${parameter(range.start)} AND ${parameter(
-                range.end
-              )}`
-            );
-            continue;
-          }
-          if (operator === 'in' || operator === 'notIn') {
-            const items = operand as unknown[];
-            clauses.push(
-              items.length
-                ? `${column} ${operator === 'in' ? 'IN' : 'NOT IN'} (${items
-                    .map(parameter)
-                    .join(', ')})`
-                : operator === 'in'
-                ? '1=0'
-                : '1=1'
-            );
-            continue;
-          }
-          if (operator === 'regex') {
-            const database = repository.manager.connection.options.type;
-            if (!['postgres', 'mysql', 'mariadb'].includes(database))
-              throw new Error(
-                'Regex aggregate filters require PostgreSQL or MySQL'
-              );
-            clauses.push(
-              `${column} ${database === 'postgres' ? '~' : 'REGEXP'} ${bind(
-                operand
-              )}`
-            );
-            continue;
-          }
-          if (['contains', 'notContains'].includes(operator)) {
-            if (typeof operand !== 'string')
-              throw new Error('Invalid aggregate string filter');
-            const text = operand.replace(/[!%_]/g, '!$&');
-            const pattern = `%${text}%`;
-            clauses.push(
-              `${column} ${
-                operator === 'notContains' ? 'NOT LIKE' : 'LIKE'
-              } ${bind(pattern)} ESCAPE '!'`
-            );
-            continue;
-          }
-          throw new Error(`Unsupported aggregate operator: ${operator}`);
-        }
-      }
-      return clauses.length
-        ? `(${clauses.join(
-            options.filterOperator === 'OR' ? ' OR ' : ' AND '
-          )})`
-        : '1=1';
-    };
-    const dateSql = compile(dateFilter, true);
-    const aggregateSql = compile(aggregateFilter, false);
-    if (
-      options.filterOperator === 'OR' &&
-      Object.keys(dateFilter).length &&
-      Object.keys(aggregateFilter).length
-    ) {
-      throw new Error(
-        'Date and aggregate filters cannot be combined with filterOperator OR'
-      );
-    }
-    const type = repository.manager.connection.options.type;
     const term =
       type === 'mysql' || type === 'mariadb' ? 'BINARY log.term' : 'log.term';
     const ranked = repository
@@ -288,7 +326,7 @@ export class SearchLogAggregationService {
       .addSelect(`COUNT(*) OVER (PARTITION BY ${term})`, 'searchCount')
       .addSelect(
         `ROW_NUMBER() OVER (PARTITION BY ${term} ORDER BY log.createdAt DESC, log.id DESC)`,
-        'rank'
+        'rank',
       )
       .where('log.channelId = :channelId', { channelId: ctx.channelId })
       .andWhere(dateSql)
@@ -297,7 +335,7 @@ export class SearchLogAggregationService {
       .createQueryBuilder()
       .select('aggregate.*')
       .from(`(${ranked.getQuery()})`, 'aggregate')
-      .where(`aggregate.${escape('rank')} = 1`)
+      .where(`aggregate.${driver.escape('rank')} = 1`)
       .andWhere(aggregateSql)
       .setParameters(ranked.getParameters());
     const count = await query
@@ -312,21 +350,20 @@ export class SearchLogAggregationService {
       if (direction == null) continue;
       if (
         !fields.includes(field) ||
-        field === 'id' ||
         !['ASC', 'DESC'].includes(direction as string)
       )
         throw new Error('Unsupported aggregate sort');
       query.addOrderBy(
-        `aggregate.${escape(field)}`,
-        direction as 'ASC' | 'DESC'
+        `aggregate.${driver.escape(field)}`,
+        direction as 'ASC' | 'DESC',
       );
     }
-    query.addOrderBy(`aggregate.${escape('term')}`, 'ASC');
+    query.addOrderBy(`aggregate.${driver.escape('term')}`, 'ASC');
     const rows =
       take === 0
         ? []
         : await query.offset(skip).limit(take).getRawMany<SearchLogAggregate>();
-    const result = {
+    return {
       totalItems: Number(count?.count ?? 0),
       items: rows.map((row) => ({
         term: row.term,
@@ -337,14 +374,12 @@ export class SearchLogAggregationService {
         searchCount: Number(row.searchCount),
         resultCount: Number(row.resultCount),
         lastSearchedAt: (
-          repository.manager.connection.driver.prepareHydratedValue(
+          driver.prepareHydratedValue(
             row.lastSearchedAt,
-            repository.metadata.findColumnWithPropertyName('createdAt')!
+            repository.metadata.findColumnWithPropertyName('createdAt')!,
           ) as Date
         ).toISOString(),
       })),
     };
-    if (ttl) await this.cache.set(key, result, { ttl: ttl * 1000 });
-    return hydrate(result);
   }
 }

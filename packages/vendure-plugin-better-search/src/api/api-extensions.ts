@@ -1,3 +1,4 @@
+import { concatAST, parse } from 'graphql';
 import gql from 'graphql-tag';
 import { BetterSearchOptions } from '../types';
 
@@ -5,14 +6,13 @@ import { BetterSearchOptions } from '../types';
 export function createShopApiExtensions(options: BetterSearchOptions) {
   const fields = Object.entries(options.exposeAdditionalGraphqlFields ?? {});
   if (!fields.length) return shopApiExtensions;
-  return gql`
-    ${shopApiExtensions}
-    extend type SearchResult {
-      ${fields
-        .map(([name, field]) => `${name}: ${field.graphqlType}`)
-        .join('\n')}
-    }
-  `;
+  const fieldDefinitions = fields
+    .map(([name, field]) => `${name}: ${field.graphqlType}`)
+    .join('\n');
+  return concatAST([
+    shopApiExtensions,
+    parse(`extend type SearchResult { ${fieldDefinitions} }`),
+  ]);
 }
 
 export const adminApiExtensions = gql`

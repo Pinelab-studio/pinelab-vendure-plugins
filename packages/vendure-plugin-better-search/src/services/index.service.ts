@@ -4,14 +4,15 @@ import {
   OnApplicationBootstrap,
   OnModuleInit,
 } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import {
   Channel,
-  Injector,
   EventBus,
+  ID,
+  Injector,
   JobQueue,
   JobQueueService,
   Logger,
-  ID,
   Product,
   ProductEvent,
   ProductService,
@@ -21,7 +22,6 @@ import {
   RequestContext,
   TransactionalConnection,
 } from '@vendure/core';
-import { ModuleRef } from '@nestjs/core';
 import { asError } from 'catch-unknown';
 import { BETTER_SEARCH_PLUGIN_OPTIONS, loggerCtx } from '../constants';
 import { BetterSearchIndex } from '../entities/better-search-index.entity';
@@ -42,7 +42,7 @@ const INDEX_CACHE_TTL = 10_000;
 export function defaultMapSearchDocuments(
   ctx: RequestContext,
   variants: ProductVariant[],
-  _injector: Injector
+  _injector: Injector,
 ): SearchDocumentMapping {
   return {
     indexedFields: ['productName', 'slug', 'description'],
@@ -50,7 +50,7 @@ export function defaultMapSearchDocuments(
       const product = variant.product;
       const text =
         product?.translations?.find(
-          (t) => t.languageCode === ctx.languageCode
+          (t) => t.languageCode === ctx.languageCode,
         ) ?? product;
       const facets = product?.facetValues ?? variant.facetValues ?? [];
       const collections = variant.collections ?? [];
@@ -72,7 +72,7 @@ export function defaultMapSearchDocuments(
         sku: variant.sku ?? '',
         facetIds: [
           ...new Set(
-            facets.map((fv) => String(fv.facetId ?? '')).filter(Boolean)
+            facets.map((fv) => String(fv.facetId ?? '')).filter(Boolean),
           ),
         ],
         facetValueIds: facets.map((fv) => String(fv.id)),
@@ -82,7 +82,7 @@ export function defaultMapSearchDocuments(
             c.translations?.find((t) => t.languageCode === ctx.languageCode)
               ?.name ??
             c.name ??
-            ''
+            '',
         ),
       };
     }),
@@ -117,7 +117,7 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
   private async logIndexSizes(
     ctx: RequestContext,
     indexKey: string,
-    serialized: string
+    serialized: string,
   ): Promise<void> {
     try {
       if (!this.storedIndexSizes) {
@@ -128,29 +128,29 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
           stored.map((index) => [
             index.id,
             Buffer.byteLength(index.data, 'utf8'),
-          ])
+          ]),
         );
       }
       const bytes = Buffer.byteLength(serialized, 'utf8');
       this.storedIndexSizes.set(indexKey, bytes);
       const total = [...this.storedIndexSizes.values()].reduce(
         (sum, size) => sum + size,
-        0
+        0,
       );
       Logger.info(
         `Index '${indexKey}' size: ${(bytes / 1_000_000).toFixed(
-          2
+          2,
         )} MB; total across ${this.storedIndexSizes.size} stored indexes: ${(
           total / 1_000_000
         ).toFixed(2)} MB (serialized)`,
-        loggerCtx
+        loggerCtx,
       );
     } catch (e) {
       const error = asError(e);
       Logger.error(
         `Failed to log index sizes for '${indexKey}': ${error.message}`,
         loggerCtx,
-        error.stack
+        error.stack,
       );
     }
   }
@@ -188,7 +188,7 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
     private productService: ProductService,
     private productVariantService: ProductVariantService,
     private eventBus: EventBus,
-    moduleRef: ModuleRef
+    moduleRef: ModuleRef,
   ) {
     this.injector = new Injector(moduleRef);
   }
@@ -198,26 +198,26 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
   /** Maps and validates identities before any index mutations. */
   private async mapDocuments(
     ctx: RequestContext,
-    variants: ProductVariant[]
+    variants: ProductVariant[],
   ): Promise<SearchDocumentMapping> {
     const defaultDocumentMapping = defaultMapSearchDocuments(
       ctx,
       variants,
-      this.injector
+      this.injector,
     );
     const result = this.options.indexAdditionalFields
       ? await this.options.indexAdditionalFields(
           ctx,
           variants,
           defaultDocumentMapping,
-          this.injector
+          this.injector,
         )
       : defaultDocumentMapping;
     const expected = new Map(
       variants.map((v) => [
         String(v.id),
         String(v.productId ?? v.product?.id ?? ''),
-      ])
+      ]),
     );
     for (const document of result.documents) {
       if (
@@ -225,7 +225,7 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
         expected.get(document.id) !== document.productId
       ) {
         throw new Error(
-          'indexAdditionalFields must preserve unique variant and product IDs'
+          'indexAdditionalFields must preserve unique variant and product IDs',
         );
       }
       expected.delete(document.id);
@@ -248,7 +248,7 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
         Logger.error(
           `Failed to queue partial index update for ProductEvent (${event.type}, product ${event.entity.id}): ${error.message}`,
           loggerCtx,
-          error.stack
+          error.stack,
         );
       });
     });
@@ -262,7 +262,7 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
         Logger.error(
           `Failed to queue partial index update for ProductVariantEvent (${event.type}): ${error.message}`,
           loggerCtx,
-          error.stack
+          error.stack,
         );
       });
     });
@@ -273,7 +273,7 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
       Logger.error(
         `Failed to build missing indexes: ${error.message}`,
         loggerCtx,
-        error.stack
+        error.stack,
       );
     });
   }
@@ -300,7 +300,7 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
           Logger.error(
             `Failed to process ${job.data.type} index job for channel '${ctx.channel.token}' (${ctx.languageCode}): ${error.message}`,
             loggerCtx,
-            error.stack
+            error.stack,
           );
           throw e;
         }
@@ -327,7 +327,7 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
       if (this.options.isEnabled && !(await this.options.isEnabled(ctx))) {
         Logger.info(
           `Skipping initial index build for channel '${channel.token}' — search is disabled`,
-          loggerCtx
+          loggerCtx,
         );
         continue;
       }
@@ -339,7 +339,7 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
             apiType: 'admin',
             channel,
             languageCode,
-          })
+          }),
         );
         const existing = await this.connection
           .getRepository(ctx, BetterSearchIndex)
@@ -347,7 +347,7 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
         if (!existing) {
           Logger.info(
             `No index found for channel '${channel.token}' (${languageCode}), triggering initial build`,
-            loggerCtx
+            loggerCtx,
           );
           const langCtx = new RequestContext({
             isAuthorized: true,
@@ -361,7 +361,7 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
             Logger.error(
               `Failed to trigger initial index build for '${indexKey}': ${error.message}`,
               loggerCtx,
-              error.stack
+              error.stack,
             );
           });
         }
@@ -390,7 +390,7 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
       ) {
         Logger.info(
           `Skipping scheduled reindex for channel '${channel.token}' — search is disabled`,
-          loggerCtx
+          loggerCtx,
         );
         continue;
       }
@@ -420,7 +420,7 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
     // Skip if search is disabled for this channel
     if (this.options.isEnabled && !(await this.options.isEnabled(_ctx))) {
       throw new Error(
-        `Cannot build index: search is disabled for channel '${_ctx.channel.token}' (${_ctx.languageCode}) `
+        `Cannot build index: search is disabled for channel '${_ctx.channel.token}' (${_ctx.languageCode}) `,
       );
     }
     let productCount = 0;
@@ -435,7 +435,7 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
       const start = performance.now();
       Logger.info(
         `Rebuilding index for channel '${ctx.channel.token}' (${languageCode})...`,
-        loggerCtx
+        loggerCtx,
       );
       // Get all products
       let skip = 0;
@@ -465,7 +465,7 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
             'variants.channels',
             'variants.productVariantPrices',
             'variants.taxCategory',
-          ]
+          ],
         );
         skip += take;
         if (products.length < take) {
@@ -473,25 +473,7 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
         }
         // Set all products on the variant object as well
         for (const product of products) {
-          for (const variant of product.variants) {
-            if (
-              !variant.enabled ||
-              variant.deletedAt ||
-              !variant.channels.some(
-                (channel) => String(channel.id) === String(ctx.channelId)
-              )
-            ) {
-              continue;
-            }
-            variant.product = product;
-            const pricedVariant =
-              await this.productVariantService.applyChannelPriceAndTax(
-                variant,
-                ctx
-              );
-            pricedVariant.product = product;
-            allVariants.push(pricedVariant);
-          }
+          allVariants.push(...(await this.getPricedVariants(ctx, product)));
         }
         allProducts.push(...products);
       }
@@ -499,7 +481,7 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
       const searchIndex = await this.engine.createIndex(
         ctx,
         mapped.documents,
-        mapped.indexedFields
+        mapped.indexedFields,
       );
       const indexKey = createIndexKey(ctx);
       const serialized = this.engine.serializeIndex(searchIndex);
@@ -515,7 +497,7 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
       const time = Math.round(performance.now() - start);
       Logger.info(
         `Created index for ${indexKey} with ${allProducts.length} products in ${time}ms`,
-        loggerCtx
+        loggerCtx,
       );
       this.eventBus
         .publish(new BetterSearchIndexEvent(ctx, allProducts.length, 'full'))
@@ -524,7 +506,7 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
           Logger.error(
             `Failed to publish BetterSearchIndexEvent: ${error.message}`,
             loggerCtx,
-            error.stack
+            error.stack,
           );
         });
       productCount = allProducts.length;
@@ -535,7 +517,7 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
   /** Updates and persists only the documents affected by a partial index job. */
   updateIndex(
     ctx: RequestContext,
-    changes: Extract<IndexJobData, { type: 'partial' }>
+    changes: Extract<IndexJobData, { type: 'partial' }>,
   ): Promise<number> {
     return this.serializeWrite(() => this.updateIndexInternal(ctx, changes));
   }
@@ -543,11 +525,11 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
   /** Uses a fresh, isolated index so failed writes cannot corrupt the cache. */
   private async updateIndexInternal(
     ctx: RequestContext,
-    changes: Extract<IndexJobData, { type: 'partial' }>
+    changes: Extract<IndexJobData, { type: 'partial' }>,
   ): Promise<number> {
     if (this.options.isEnabled && !(await this.options.isEnabled(ctx))) {
       throw new Error(
-        `Cannot update index: search is disabled for channel '${ctx.channel.token}' (${ctx.languageCode})`
+        `Cannot update index: search is disabled for channel '${ctx.channel.token}' (${ctx.languageCode})`,
       );
     }
 
@@ -556,7 +538,7 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
       .findOne({ where: { id: createIndexKey(ctx) } });
     if (!stored) {
       throw new Error(
-        `No index found for channel '${ctx.channel.token}' (${ctx.languageCode})`
+        `No index found for channel '${ctx.channel.token}' (${ctx.languageCode})`,
       );
     }
     const searchIndex = this.engine.deserializeIndex(stored.data);
@@ -570,7 +552,7 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
     const existingDocuments = await this.engine.getDocuments(
       searchIndex,
       0,
-      Number.MAX_SAFE_INTEGER
+      Number.MAX_SAFE_INTEGER,
     );
     for (const document of existingDocuments) {
       if (
@@ -582,19 +564,21 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
     }
 
     const variants = await this.getVariantsForPartialUpdate(ctx, changes);
-    variants.forEach((variant) => affectedVariantIds.add(String(variant.id)));
+    for (const variant of variants) {
+      affectedVariantIds.add(String(variant.id));
+    }
 
     const mapped = await this.mapDocuments(ctx, variants);
     const indexWithoutOldDocuments = await this.engine.removeDocuments(
       ctx,
       searchIndex,
       variantIdsToReplace,
-      productIdsToReplace
+      productIdsToReplace,
     );
     const updatedIndex = await this.engine.updateDocuments(
       ctx,
       indexWithoutOldDocuments,
-      mapped.documents
+      mapped.documents,
     );
     const indexKey = createIndexKey(ctx);
     const serialized = this.engine.serializeIndex(updatedIndex);
@@ -609,11 +593,11 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
 
     await this.logIndexSizes(ctx, indexKey, serialized);
     await this.eventBus.publish(
-      new BetterSearchIndexEvent(ctx, affectedVariantIds.size, 'partial')
+      new BetterSearchIndexEvent(ctx, affectedVariantIds.size, 'partial'),
     );
     Logger.info(
       `Partially updated ${affectedVariantIds.size} variants in index ${indexKey}`,
-      loggerCtx
+      loggerCtx,
     );
     return affectedVariantIds.size;
   }
@@ -621,7 +605,7 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
   /** Loads enabled variants and all relations needed by the search engine. */
   private async getVariantsForPartialUpdate(
     ctx: RequestContext,
-    changes: Extract<IndexJobData, { type: 'partial' }>
+    changes: Extract<IndexJobData, { type: 'partial' }>,
   ): Promise<ProductVariant[]> {
     const variants = new Map<string, ProductVariant>();
     const removedProductIds = new Set(changes.removeProductIds);
@@ -646,29 +630,16 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
         !product?.enabled ||
         product.deletedAt ||
         !product.channels.some(
-          (channel) => String(channel.id) === String(ctx.channelId)
+          (channel) => String(channel.id) === String(ctx.channelId),
         )
       )
         continue;
-      for (const variant of product.variants) {
-        if (
-          !variant.enabled ||
-          variant.deletedAt ||
-          !variant.channels.some(
-            (channel) => String(channel.id) === String(ctx.channelId)
-          ) ||
-          removedVariantIds.has(String(variant.id))
-        ) {
-          continue;
-        }
-        variant.product = product;
-        const pricedVariant =
-          await this.productVariantService.applyChannelPriceAndTax(
-            variant,
-            ctx
-          );
-        pricedVariant.product = product;
-        variants.set(String(pricedVariant.id), pricedVariant);
+      for (const variant of await this.getPricedVariants(
+        ctx,
+        product,
+        removedVariantIds,
+      )) {
+        variants.set(String(variant.id), variant);
       }
     }
 
@@ -691,10 +662,10 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
         !variant.product?.enabled ||
         variant.product.deletedAt ||
         !variant.channels.some(
-          (channel) => String(channel.id) === String(ctx.channelId)
+          (channel) => String(channel.id) === String(ctx.channelId),
         ) ||
         !variant.product.channels.some(
-          (channel) => String(channel.id) === String(ctx.channelId)
+          (channel) => String(channel.id) === String(ctx.channelId),
         ) ||
         removedProductIds.has(String(variant.productId))
       ) {
@@ -703,6 +674,32 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
       variants.set(String(variant.id), variant);
     }
     return [...variants.values()];
+  }
+
+  private async getPricedVariants(
+    ctx: RequestContext,
+    product: Product,
+    removedVariantIds?: ReadonlySet<string>,
+  ): Promise<ProductVariant[]> {
+    const variants: ProductVariant[] = [];
+    for (const variant of product.variants) {
+      if (
+        !variant.enabled ||
+        variant.deletedAt ||
+        !variant.channels.some(
+          (channel) => String(channel.id) === String(ctx.channelId),
+        ) ||
+        removedVariantIds?.has(String(variant.id))
+      ) {
+        continue;
+      }
+      variant.product = product;
+      const pricedVariant =
+        await this.productVariantService.applyChannelPriceAndTax(variant, ctx);
+      pricedVariant.product = product;
+      variants.push(pricedVariant);
+    }
+    return variants;
   }
 
   /**
@@ -714,7 +711,7 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
    */
   async getIndex(
     ctx: RequestContext,
-    ignoreCacheTtl = false
+    ignoreCacheTtl = false,
   ): Promise<unknown> {
     const indexKey = createIndexKey(ctx);
     const cached = this.cachedIndices.get(indexKey);
@@ -771,7 +768,7 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
     }
 
     throw new Error(
-      `No index found for channel '${ctx.channel.token}' (${ctx.languageCode})`
+      `No index found for channel '${ctx.channel.token}' (${ctx.languageCode})`,
     );
   }
 
@@ -784,7 +781,7 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
         type: 'full',
         ctx: ctx.serialize(),
       },
-      { retries: 2 }
+      { retries: 2 },
     );
   }
 
@@ -796,36 +793,22 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
   /** Resolves channel assignments, using existing indexes as the deletion fallback. */
   async reindexAffectedChannels(
     ctx: RequestContext,
-    changes: PartialIndexChanges
+    changes: PartialIndexChanges,
   ): Promise<void> {
     const channels = await this.connection.getRepository(ctx, Channel).find({
       relations: ['defaultTaxZone', 'defaultShippingZone'],
     });
     const assignments = new Map<string, PartialIndexChanges>();
+    const fallbackChannels = changes.remove ? channels : [];
     for (const field of ['productIds', 'variantIds'] as const) {
       for (const id of changes[field] ?? []) {
-        const item =
-          field === 'productIds'
-            ? await this.connection.getRepository(ctx, Product).findOne({
-                where: { id },
-                relations: ['channels'],
-                withDeleted: true,
-              })
-            : await this.connection.getRepository(ctx, ProductVariant).findOne({
-                where: { id },
-                relations: ['channels'],
-                withDeleted: true,
-              });
-        const assigned = item?.channels ?? [];
-        const targets = assigned.length
-          ? assigned
-          : changes.remove
-          ? channels
-          : [];
+        const assigned = await this.getAssignedChannels(ctx, field, id);
+        const targets = assigned.length ? assigned : fallbackChannels;
         for (const channel of targets) {
           const key = String(channel.id);
           const batch = assignments.get(key) ?? { remove: changes.remove };
-          (batch[field] ??= []).push(id);
+          batch[field] ??= [];
+          batch[field].push(id);
           assignments.set(key, batch);
         }
       }
@@ -842,9 +825,28 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
       await this.debouncedRebuildIndex(
         channelCtx,
         batch,
-        changes.remove === true
+        changes.remove === true,
       );
     }
+  }
+
+  private async getAssignedChannels(
+    ctx: RequestContext,
+    field: 'productIds' | 'variantIds',
+    id: ID,
+  ): Promise<Channel[]> {
+    const findOptions = {
+      where: { id },
+      relations: ['channels'],
+      withDeleted: true,
+    };
+    const item =
+      field === 'productIds'
+        ? await this.connection.getRepository(ctx, Product).findOne(findOptions)
+        : await this.connection
+            .getRepository(ctx, ProductVariant)
+            .findOne(findOptions);
+    return item?.channels ?? [];
   }
 
   /**
@@ -853,7 +855,7 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
   async debouncedRebuildIndex(
     ctx: RequestContext,
     changes: PartialIndexChanges,
-    existingIndexesOnly = false
+    existingIndexesOnly = false,
   ): Promise<void> {
     for (const languageCode of ctx.channel.availableLanguageCodes) {
       const languageCtx = new RequestContext({
@@ -883,7 +885,7 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
   /** Merges IDs into an existing debounce batch, with removals taking precedence. */
   private rememberPartialUpdate(
     ctx: RequestContext,
-    changes: PartialIndexChanges
+    changes: PartialIndexChanges,
   ): void {
     const key = createIndexKey(ctx);
     let batch = this.pendingPartialUpdates.get(key);
@@ -901,7 +903,7 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
           Logger.error(
             `Failed to add partial reindex job for '${key}': ${error.message}`,
             loggerCtx,
-            error.stack
+            error.stack,
           );
         });
       }, this.options.debounceIndexRebuildMs);
@@ -912,13 +914,13 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
       batch.updateProductIds,
       batch.removeProductIds,
       changes.productIds ?? [],
-      changes.remove === true
+      changes.remove === true,
     );
     this.mergeIds(
       batch.updateVariantIds,
       batch.removeVariantIds,
       changes.variantIds ?? [],
-      changes.remove === true
+      changes.remove === true,
     );
   }
 
@@ -927,7 +929,7 @@ export class IndexService implements OnModuleInit, OnApplicationBootstrap {
     updates: Set<string>,
     removals: Set<string>,
     ids: ID[],
-    remove: boolean
+    remove: boolean,
   ): void {
     for (const id of ids.map(String)) {
       if (remove) {

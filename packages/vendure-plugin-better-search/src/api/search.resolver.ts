@@ -1,11 +1,11 @@
 import { Args, Query, Resolver } from '@nestjs/graphql';
-import { Ctx, RequestContext } from '@vendure/core';
 import type {
   SearchInput,
   SearchResponse,
 } from '@vendure/common/lib/generated-types';
-import { SearchSuggestion } from '../types';
+import { Ctx, RequestContext } from '@vendure/core';
 import { SearchService } from '../services/search.service';
+import { SearchSuggestion } from '../types';
 
 @Resolver()
 export class SearchShopResolver {
@@ -14,7 +14,7 @@ export class SearchShopResolver {
   @Query()
   async search(
     @Ctx() ctx: RequestContext,
-    @Args('input') input: SearchInput
+    @Args('input') input: SearchInput,
   ): Promise<SearchResponse> {
     return this.searchService.search(ctx, input);
   }
@@ -22,7 +22,7 @@ export class SearchShopResolver {
   @Query()
   async searchSuggestions(
     @Ctx() ctx: RequestContext,
-    @Args('term') term: string
+    @Args('term') term: string,
   ): Promise<SearchSuggestion[]> {
     return this.searchService.searchSuggestions(ctx, term);
   }

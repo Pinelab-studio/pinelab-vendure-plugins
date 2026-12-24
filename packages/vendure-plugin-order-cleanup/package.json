@@ -5,6 +5,7 @@
   "types": "dist/index.d.ts",
   "repository": "https://github.com/Pinelab-studio/pinelab-vendure-plugins",
   "author": "Martijn van de Brug <martijn@pinelab.studio>",
+  "description": "Periodically empty stale active orders so their items are released",
   "license": "MIT",
   "files": [
     "dist",
@@ -20,8 +21,8 @@
     "start": "yarn ts-node test/dev-server.ts",
     "test": "vitest run",
     "test:watch": "vitest watch",
-    "lint": "eslint .",
-    "lint:fix": "eslint . --fix",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
     "dev": "ts-node test/dev-server.ts"
   },
   "dependencies": {

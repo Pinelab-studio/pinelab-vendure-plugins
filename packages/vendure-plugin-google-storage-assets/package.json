@@ -1,9 +1,9 @@
 {
   "name": "@pinelab/vendure-plugin-google-storage-assets",
-  "version": "2.3.0",
+  "version": "2.3.1",
   "description": "Vendure plugin for uploading assets to Google storage",
   "author": "Martijn van de Brug <martijn@pinelab.studio>",
-  "homepage": "https://plugins.pinelab.studio/",
+  "homepage": "https://engineering.pinelab.studio/",
   "repository": "https://github.com/Pinelab-studio/pinelab-vendure-plugins",
   "license": "MIT",
   "private": false,
@@ -21,7 +21,7 @@
     "build": "yarn add -D sharp --ignore-engines && rimraf dist && tsc",
     "test": "vitest run",
     "start": "yarn ts-node test/dev-server.ts",
-    "lint": "eslint ."
+    "lint": "biome check ."
   },
   "dependencies": {
     "@google-cloud/storage": "^5.18.2",

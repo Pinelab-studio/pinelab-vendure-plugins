@@ -1,3 +1,8 @@
+# 2.3.1 (2026-12-08)
+
+- Fixed temporary file and file descriptor leaks when downloading assets and generating presets.
+- Upload buffers directly to Google Cloud Storage without temporary files.
+
 # 2.3.0 (2026-08-05)
 
 - Upgraded to Vendure 3.6.3

@@ -3,7 +3,7 @@
   "version": "2.2.0",
   "description": "Vendure plugin for searching, validating and autofilling address details in checkouts",
   "author": "Martijn van de Brug <martijn@pinelab.studio>",
-  "homepage": "https://plugins.pinelab.studio/",
+  "homepage": "https://engineering.pinelab.studio/",
   "repository": "https://github.com/Pinelab-studio/pinelab-vendure-plugins",
   "license": "MIT",
   "private": false,
@@ -20,9 +20,9 @@
   "scripts": {
     "serve": "nodemon --watch \"src/**\" --ext \"ts,json\" --exec \"ts-node test/dev-server.ts\"",
     "start": "ts-node --transpile-only test/dev-server.ts",
-    "build": "rimraf dist && yarn codegen && tsc && copyfiles -u 1 'src/ui/**/*' dist/",
+    "build": "rimraf dist && yarn codegen && tsc",
     "test": "vitest run",
-    "lint": "eslint .",
+    "lint": "biome check .",
     "codegen": "graphql-codegen --config codegen.yml"
   },
   "dependencies": {

@@ -2,7 +2,7 @@
 
 In-memory storefront search with fuzzy matching, powered by MiniSearch by default. Intended for small to medium-sized shops with around 10,000 variants; capacity depends on your data and resources. A lightweight alternative to external search services such as Typesense or Elasticsearch.
 
-[Official documentation](https://plugins.pinelab.studio/plugin/vendure-plugin-better-search)
+[Official documentation](https://engineering.pinelab.studio/plugin/vendure-plugin-better-search)
 
 ## Getting started
 

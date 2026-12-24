@@ -10,7 +10,7 @@ export class SearchLogService {
   /** Injects database access and resolved plugin configuration. */
   constructor(
     private connection: TransactionalConnection,
-    @Inject(BETTER_SEARCH_PLUGIN_OPTIONS) private options: BetterSearchOptions
+    @Inject(BETTER_SEARCH_PLUGIN_OPTIONS) private options: BetterSearchOptions,
   ) {}
 
   /** Starts an insert without delaying searches; failures are logged once, never retried. */
@@ -24,7 +24,7 @@ export class SearchLogService {
           error instanceof Error ? error.message : String(error)
         }`,
         loggerCtx,
-        error instanceof Error ? error.stack : undefined
+        error instanceof Error ? error.stack : undefined,
       );
     });
   }
@@ -33,7 +33,7 @@ export class SearchLogService {
   private async insert(
     ctx: RequestContext,
     term: string,
-    resultCount: number
+    resultCount: number,
   ): Promise<void> {
     await this.connection.getRepository(ctx, BetterSearchLog).insert({
       term,
@@ -74,19 +74,19 @@ export class SearchLogService {
           {
             createdAt: cutoff.createdAt,
             id: cutoff.id,
-          }
+          },
         )
         .execute();
       const deleted = result.affected ?? 0;
       totalDeleted += deleted;
       Logger.info(
         `Search log cleanup for channel ${channelId}: deleted ${deleted} logs (retention limit: ${limit})`,
-        loggerCtx
+        loggerCtx,
       );
     }
     Logger.info(
       `Search log cleanup completed: deleted ${totalDeleted} logs across ${channels.length} channels`,
-      loggerCtx
+      loggerCtx,
     );
   }
 }

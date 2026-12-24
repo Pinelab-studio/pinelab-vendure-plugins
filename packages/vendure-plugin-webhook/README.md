@@ -1,6 +1,6 @@
 # Vendure Webhook plugin
 
-[Official documentation here](https://plugins.pinelab.studio/plugin/vendure-plugin-webhook)
+[Official documentation here](https://engineering.pinelab.studio/plugin/vendure-plugin-webhook)
 
 Triggers an outgoing webhook based on configured events. Events are specified in `vendure-config` and webhooks are configured per
 channel via the admin UI.
@@ -38,15 +38,6 @@ plugins: [
      * If no transformers are specified
      */
     requestTransformers: [],
-  }),
-  AdminUiPlugin.init({
-    port: 3002,
-    route: 'admin',
-    app: compileUiExtensions({
-      outputPath: path.join(__dirname, '__admin-ui'),
-      // Add the WebhookPlugin's UI to the admin
-      extensions: [WebhookPlugin.ui],
-    }),
   }),
 ];
 ```

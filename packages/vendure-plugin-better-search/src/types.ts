@@ -36,7 +36,7 @@ export type SearchDocumentMapper = (
   ctx: RequestContext,
   variants: ProductVariant[],
   defaultDocumentMapping: SearchDocumentMapping,
-  injector: Injector
+  injector: Injector,
 ) => SearchDocumentMapping | Promise<SearchDocumentMapping>;
 
 /** Static GraphQL output types and synchronous values derived from indexed documents. */
@@ -165,7 +165,7 @@ export interface SearchEngine<TIndex = unknown> {
   createIndex(
     ctx: RequestContext,
     documents: SearchDocument[],
-    indexedFields: string[]
+    indexedFields: string[],
   ): Promise<TIndex>;
 
   /**
@@ -174,7 +174,7 @@ export interface SearchEngine<TIndex = unknown> {
   updateDocuments(
     ctx: RequestContext,
     searchIndex: TIndex,
-    documents: SearchDocument[]
+    documents: SearchDocument[],
   ): Promise<TIndex>;
 
   /**
@@ -184,13 +184,13 @@ export interface SearchEngine<TIndex = unknown> {
     ctx: RequestContext,
     searchIndex: TIndex,
     variantIds: ID[],
-    productIds: ID[]
+    productIds: ID[],
   ): Promise<TIndex>;
 
   search(
     ctx: RequestContext,
     searchIndex: TIndex,
-    term: string
+    term: string,
   ): Promise<BetterSearchDocument[]>;
 
   /**
@@ -201,7 +201,7 @@ export interface SearchEngine<TIndex = unknown> {
   searchSuggestions(
     ctx: RequestContext,
     searchIndex: TIndex,
-    term: string
+    term: string,
   ): Promise<SearchSuggestion[]> | SearchSuggestion[];
 
   /**
@@ -211,7 +211,7 @@ export interface SearchEngine<TIndex = unknown> {
   getDocuments(
     searchIndex: TIndex,
     skip: number,
-    take: number
+    take: number,
   ): Promise<Record<string, unknown>[]>;
 
   /**

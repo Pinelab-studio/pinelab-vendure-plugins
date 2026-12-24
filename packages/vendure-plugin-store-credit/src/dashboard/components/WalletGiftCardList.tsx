@@ -5,12 +5,10 @@ import {
   ListPage,
   useLocalFormat,
 } from '@vendure/dashboard';
-import { graphql } from '@/vdb/graphql/graphql';
-import { Trans } from '@lingui/react/macro';
-import { GiftCardWalletDetailSheet } from './GiftCardWalletDetailSheet';
-import { Wallet } from '../../api/generated/graphql';
 import { Plus } from 'lucide-react';
+import { graphql } from '@/vdb/graphql/graphql';
 import { CreateGiftCardDialog } from './CreateGiftCardDialog';
+import { GiftCardWalletDetailSheet } from './GiftCardWalletDetailSheet';
 
 export const getWalletList = graphql(`
   query GetWallets($options: WalletListOptions) {
@@ -20,7 +18,8 @@ export const getWalletList = graphql(`
         createdAt
         updatedAt
         name
-        code
+        createdForOrder
+        note
         balance
         currencyCode
       }
@@ -38,24 +37,37 @@ const WalletListInner = ({ route }: { route: any }) => {
       title="Gift Card Wallets"
       listQuery={getWalletList}
       route={route}
+      onSearchTermChange={(searchTerm) => {
+        const term = searchTerm.trim();
+        return term
+          ? {
+              _or: [
+                { name: { contains: term } },
+                { createdForOrder: { contains: term } },
+              ],
+            }
+          : {};
+      }}
       customizeColumns={{
         name: {
-          cell: ({ row, cell }) => {
-            const value = cell.getValue();
-            const wallet: Wallet = row.original;
-            if (!value) {
-              return null;
-            }
-            return (
-              <div className="flex flex-wrap gap-2 items-center">
-                <GiftCardWalletDetailSheet wallet={wallet}>
-                  <Trans>{wallet.name}</Trans>
-                </GiftCardWalletDetailSheet>
-              </div>
-            );
+          header: 'Gift Card Wallet',
+          meta: {
+            dependencies: [
+              'id',
+              'createdForOrder',
+              'note',
+              'balance',
+              'currencyCode',
+            ],
           },
+          cell: ({ row }) => (
+            <GiftCardWalletDetailSheet wallet={row.original} />
+          ),
         },
+        createdForOrder: { header: 'Created for order (code)' },
+        note: { meta: { disabled: true } },
         balance: {
+          meta: { dependencies: ['currencyCode'] },
           cell: ({ row }) => {
             const { balance, currencyCode } = row.original;
             return (

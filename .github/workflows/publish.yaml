@@ -28,7 +28,7 @@ jobs:
         run: |
           dirs="[]"
           for dir in packages/*/; do
-            if [ ! -f "$dir/package.json" ]; then
+            if [ ! -d "${dir}src" ] || [ ! -f "${dir}package.json" ]; then
               continue
             fi
             IS_PRIVATE=$(node -p "require('./$dir/package.json').private || false")

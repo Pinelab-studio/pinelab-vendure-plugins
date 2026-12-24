@@ -1,0 +1,150 @@
+---
+title: &homeTitle 'Vendure Plugins & Guides'
+description: Battle-tested Vendure plugins and guides from Pinelab Studio.
+head:
+  - tag: title
+    content: *homeTitle
+template: splash
+hero:
+  title: Battle-tested Vendure plugins
+  tagline: 'Knowledge is worth more when shared: Explore our engineering practices, recipes and plugins, built from solving real-world challenges for our clients. MIT licensed and free forever.'
+  image:
+    file: ../../../public/vendure-conf.webp
+    alt: Vendure conference
+  actions:
+    - text: Let us help you
+      link: https://pinelab.studio/contact/
+      icon: right-arrow
+    - text: AI integration
+      link: '/ai-integration/'
+      variant: minimal
+---
+
+import { getCollection } from 'astro:content';
+import { CardGrid, Icon } from '@astrojs/starlight/components';
+import { pluginIcons } from '../../utils/plugin-icons';
+import { getContributors } from '../../utils/plugins';
+import CatalogSearch from '../../components/CatalogSearch.astro';
+
+<div id="resources"></div>
+
+<CatalogSearch />
+
+<div className="catalog-review">
+
+_Enjoying our free knowledge and plugins? [Consider leaving us a review.](https://www.trustpilot.com/review/pinelab.studio)_
+
+</div>
+
+## Plugins
+
+<CardGrid>
+  {(
+    await getCollection(
+      'docs',
+      ({ id }) => id.startsWith('plugin/') && !id.endsWith('/changelog')
+    )
+  )
+    .sort(
+      (a, b) =>
+        (b.data.pluginMonthlyDownloads ?? 0) -
+          (a.data.pluginMonthlyDownloads ?? 0) ||
+        a.data.title.localeCompare(b.data.title)
+    )
+    .map((plugin) => (
+      <article
+        className="card plugin-card"
+        data-catalog-keywords={JSON.stringify(plugin.data.pluginSearchTerms)}
+        data-catalog-search={[
+          plugin.data.title,
+          ...plugin.data.pluginSearchTerms,
+        ].join(' ')}
+        style={{ '--plugin-color': pluginIcons[plugin.id.slice(7)].color }}
+      >
+        <div className="plugin-card-icon" aria-hidden="true">
+          {pluginIcons[plugin.id.slice(7)].logo ? (
+            <img
+              src={`/icons/${pluginIcons[plugin.id.slice(7)].logo}`}
+              alt=""
+              loading="lazy"
+              width="48"
+              height="48"
+            />
+          ) : (
+            <Icon name={pluginIcons[plugin.id.slice(7)].icon} size="2rem" />
+          )}
+        </div>
+        <h3>
+          <a href={`/${plugin.id}/`}>{plugin.data.title}</a>
+        </h3>
+        <p>{plugin.data.description}</p>
+      </article>
+    ))}
+</CardGrid>
+
+## Recipes
+
+<CardGrid>
+  {(await getCollection('docs', ({ id }) => id.startsWith('recipes/')))
+    .sort(
+      (a, b) =>
+        (a.data.sidebar.order ?? 1) - (b.data.sidebar.order ?? 1) ||
+        a.data.title.localeCompare(b.data.title)
+    )
+    .map((recipe) => (
+      <article
+        className="card plugin-card"
+        data-catalog-search={`${recipe.data.title} ${
+          recipe.data.description ?? ''
+        }`}
+        style={{ '--plugin-color': 'var(--brand)' }}
+      >
+        <div className="plugin-card-icon" aria-hidden="true">
+          <Icon name="open-book" size="2rem" />
+        </div>
+        <h3>
+          <a href={`/${recipe.id}/`}>{recipe.data.title}</a>
+        </h3>
+        <p>{recipe.data.description}</p>
+      </article>
+    ))}
+</CardGrid>
+
+export const contributors = await getContributors();
+
+{contributors.length > 0 && <>
+
+<h2 id="contributors">Contributors</h2>
+<p>Thanks to everyone who contributed to our plugins!</p>
+<div className="contributors">
+  {contributors.map((contributor) => (
+    <a
+      className="contributor"
+      href={contributor.html_url}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`${contributor.login}: ${contributor.contributions} contributions`}
+      aria-describedby={`contributor-${contributor.login}`}
+    >
+      <img
+        src={contributor.avatar_url}
+        alt=""
+        loading="lazy"
+        width="80"
+        height="80"
+      />
+      <span
+        className="contributor-tooltip"
+        role="tooltip"
+        id={`contributor-${contributor.login}`}
+      >
+        <span>{contributor.login}</span>
+        <small>
+          {contributor.contributions}{' '}
+          {contributor.contributions === 1 ? 'contribution' : 'contributions'}
+        </small>
+      </span>
+    </a>
+  ))}
+</div>
+</>}

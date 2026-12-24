@@ -1,3 +1,4 @@
+import { Inject } from '@nestjs/common';
 import {
   Args,
   Mutation,
@@ -6,24 +7,23 @@ import {
   ResolveField,
   Resolver,
 } from '@nestjs/graphql';
-import { Inject } from '@nestjs/common';
-import { Allow, Ctx, Job, Permission, RequestContext } from '@vendure/core';
-import { BETTER_SEARCH_PLUGIN_OPTIONS } from '../constants';
-import { IndexService } from '../services/index.service';
-import { SearchService } from '../services/search.service';
-import { BetterSearchOptions } from '../types';
 import type {
   SearchInput,
   SearchResponse,
   Success,
 } from '@vendure/common/lib/generated-types';
+import { Allow, Ctx, Job, Permission, RequestContext } from '@vendure/core';
+import { BETTER_SEARCH_PLUGIN_OPTIONS } from '../constants';
+import { IndexService } from '../services/index.service';
+import { SearchService } from '../services/search.service';
+import { BetterSearchOptions } from '../types';
 
 @Resolver('SearchResponse')
 export class SearchAdminResolver {
   constructor(
     private indexService: IndexService,
     private searchService: SearchService,
-    @Inject(BETTER_SEARCH_PLUGIN_OPTIONS) private options: BetterSearchOptions
+    @Inject(BETTER_SEARCH_PLUGIN_OPTIONS) private options: BetterSearchOptions,
   ) {}
 
   /** Uses the same search engine as the Shop API. */
@@ -31,7 +31,7 @@ export class SearchAdminResolver {
   @Allow(Permission.ReadCatalog, Permission.ReadProduct)
   search(
     @Ctx() ctx: RequestContext,
-    @Args('input') input: SearchInput
+    @Args('input') input: SearchInput,
   ): Promise<SearchResponse> {
     return this.searchService.search(ctx, input);
   }
@@ -39,7 +39,7 @@ export class SearchAdminResolver {
   /** Returns the facets supplied by the engine instead of Vendure's fallback resolver. */
   @ResolveField()
   facetValues(
-    @Parent() response: SearchResponse
+    @Parent() response: SearchResponse,
   ): SearchResponse['facetValues'] {
     return response.facetValues;
   }
@@ -47,7 +47,7 @@ export class SearchAdminResolver {
   /** Returns the collections supplied by the engine instead of Vendure's fallback resolver. */
   @ResolveField()
   collections(
-    @Parent() response: SearchResponse
+    @Parent() response: SearchResponse,
   ): SearchResponse['collections'] {
     return response.collections;
   }
@@ -78,7 +78,7 @@ export class SearchAdminResolver {
   async inspectSearchIndex(
     @Ctx() ctx: RequestContext,
     @Args('skip', { type: () => Number, nullable: true }) skip: number = 0,
-    @Args('take', { type: () => Number, nullable: true }) take: number = 10
+    @Args('take', { type: () => Number, nullable: true }) take: number = 10,
   ): Promise<Record<string, unknown>[]> {
     const searchIndex = await this.indexService.getIndex(ctx);
     return this.options.searchEngine!.getDocuments(searchIndex, skip, take);

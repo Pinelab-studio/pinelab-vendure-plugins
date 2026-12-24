@@ -6,7 +6,7 @@ export class BetterSearchIndexEvent extends VendureEvent {
   constructor(
     public readonly ctx: RequestContext,
     public readonly numberOfProductsIndexed: number,
-    public readonly type: BetterSearchIndexType
+    public readonly type: BetterSearchIndexType,
   ) {
     super();
   }

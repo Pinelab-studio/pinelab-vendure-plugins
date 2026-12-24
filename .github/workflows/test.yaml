@@ -2,6 +2,53 @@ name: Test packages
 on: ['pull_request']
 
 jobs:
+  self_review:
+    name: Self-review marker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Check PR commits for Reviewed trailer
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          trailers=$(git log --format='%(trailers:key=Reviewed,only,unfold)' "$BASE_SHA..HEAD")
+          if ! grep -Fxq 'Reviewed: true' <<< "$trailers"; then
+            echo '::error::No Reviewed: true trailer found in the PR commits. Complete a self-review and push the marker commit.'
+            exit 1
+          fi
+
+  biome:
+    name: Biome
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: 'yarn'
+      - run: yarn --frozen-lockfile
+      - run: yarn biome:check
+
+  documentation:
+    name: Documentation build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: docs-website
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: 'yarn'
+          cache-dependency-path: docs-website/yarn.lock
+      - run: yarn install --frozen-lockfile
+      - run: yarn build
+
   collect_dirs:
     name: Collect package names
     runs-on: ubuntu-latest
@@ -19,6 +66,9 @@ jobs:
           TRIGGER_ALL=$(echo "$CHANGED" | grep -qE '^package\.json$|^packages/test/|^packages/util/' && echo 1 || echo 0)
           dirs="[]"
           for pkg in packages/*/; do
+            if [ ! -d "${pkg}src" ]; then
+              continue
+            fi
             if [ "$TRIGGER_ALL" = 1 ] || echo "$CHANGED" | grep -q "^${pkg}"; then
               dirs=$(echo "$dirs" | jq -c --arg p "$pkg" '. + [$p]')
             fi
@@ -30,6 +80,7 @@ jobs:
           echo '${{ steps.dirs.outputs.dirs }}' | jq -r '.[]'
   test:
     needs: collect_dirs
+    if: ${{ needs.collect_dirs.outputs.dirs != '[]' }}
     name: ${{ matrix.package }}
     runs-on: ubuntu-latest
     defaults:
@@ -60,11 +111,13 @@ jobs:
       - name: Install Chrome for Puppeteer (invoices plugin only)
         # if: ${{ matrix.package == 'packages/vendure-plugin-invoices/' }}
         run: npx puppeteer browsers install chrome
+      - name: Install Playwright Chromium for Simple CMS
+        if: ${{ matrix.package == 'packages/vendure-plugin-simple-cms/' }}
+        working-directory: ${{ matrix.package }}
+        run: yarn playwright install --with-deps --only-shell chromium
       - name: Build
         run: cd ${{ matrix.package }} && yarn build
-      - name: Lint
-        run: cd ${{ matrix.package }} && yarn lint
       - name: Test
         run: |
           cd ${{ matrix.package }}
-          TEST_ADMIN_UI=true yarn test
+          yarn test

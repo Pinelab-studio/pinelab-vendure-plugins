@@ -1,11 +1,4 @@
-import {
-  ID,
-  Injector,
-  Order,
-  OrderLine,
-  ProductVariant,
-  RequestContext,
-} from '@vendure/core';
+import { Injector, Order, ProductVariant, RequestContext } from '@vendure/core';
 
 /**
  * Subscriptions can be created for Recurring payments or Recurring payments plus a one time payment
@@ -23,6 +16,12 @@ export interface Subscription {
     intervalCount: number;
     startDate: Date;
     endDate?: Date;
+    /**
+     * The number of billing cycles left.
+     * When set to a positive number, this overrides any number of billing cycles calculated from the start and end date.
+     * 0 (or a negative number) is ignored, because 0 means 'ongoing' for some payment providers.
+     */
+    numLeft?: number;
   };
 }
 
@@ -34,7 +33,7 @@ export interface SubscriptionStrategy {
   isSubscription(
     ctx: RequestContext,
     variant: ProductVariant,
-    injector: Injector
+    injector: Injector,
   ): boolean | Promise<boolean>;
 
   /**
@@ -48,7 +47,7 @@ export interface SubscriptionStrategy {
     productVariant: ProductVariant,
     order: Order,
     orderLineCustomFields: { [key: string]: any },
-    quantity: number
+    quantity: number,
   ):
     | Promise<Subscription>
     | Subscription
@@ -65,7 +64,7 @@ export interface SubscriptionStrategy {
     ctx: RequestContext,
     injector: Injector,
     productVariant: ProductVariant,
-    customInputs?: any
+    customInputs?: any,
   ):
     | Promise<Subscription>
     | Subscription

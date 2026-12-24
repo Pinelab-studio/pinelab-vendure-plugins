@@ -1,11 +1,11 @@
 import { VendureConfig } from '@vendure/core';
 import {
-  SqljsInitializer,
   createTestEnvironment,
   registerInitializer,
+  SqljsInitializer,
 } from '@vendure/testing';
-import { initialData } from '../../test/src/initial-data';
 import dotenv from 'dotenv';
+import { initialData } from '../../test/src/initial-data';
 import { config } from './vendure-config';
 
 // eslint-disable-next-line @typescript-eslint/no-floating-promises

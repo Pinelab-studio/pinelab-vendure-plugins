@@ -1,14 +1,14 @@
+import { AssetServerPlugin } from '@vendure/asset-server-plugin';
 import {
   DefaultLogger,
   LogLevel,
   mergeConfig,
   VendureConfig,
 } from '@vendure/core';
-import { AssetServerPlugin } from '@vendure/asset-server-plugin';
+import { DashboardPlugin } from '@vendure/dashboard/plugin';
 import { testConfig } from '@vendure/testing';
 import path from 'path';
 import { BetterSearchPlugin, MinisearchEngine } from '../src';
-import { DashboardPlugin } from '@vendure/dashboard/plugin';
 
 export const config: VendureConfig = mergeConfig(testConfig, {
   logger: new DefaultLogger({ level: LogLevel.Debug }),

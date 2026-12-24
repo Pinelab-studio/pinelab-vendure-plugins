@@ -4,7 +4,7 @@
   "description": "Vendure plugin for integration with Shipmate",
   "icon": "truck",
   "author": "Martijn van de Brug <martijn@pinelab.studio>",
-  "homepage": "https://plugins.pinelab.studio/",
+  "homepage": "https://engineering.pinelab.studio/",
   "repository": "https://github.com/Pinelab-studio/pinelab-vendure-plugins",
   "license": "MIT",
   "private": false,
@@ -24,7 +24,7 @@
     "dev:dashboard": "vite --clearScreen false",
     "test": "vitest run",
     "start": "yarn ts-node test/dev-server.ts",
-    "lint": "eslint ."
+    "lint": "biome check ."
   },
   "dependencies": {
     "@nestjs/axios": "^3.0.2",

@@ -5,8 +5,8 @@ import {
   TransactionalConnection,
 } from '@vendure/core';
 import { describe, expect, it, vi } from 'vitest';
-import { SearchLogService } from './search-log.service';
 import { BetterSearchPlugin } from '../better-search.plugin';
+import { SearchLogService } from './search-log.service';
 
 /** Creates a minimal context for storage eligibility tests. */
 function context(apiType = 'shop'): RequestContext {
@@ -23,7 +23,7 @@ function fixture(maxLogsPerChannel: number | false = 10_000) {
   const getRepository = vi.fn().mockReturnValue({ insert });
   const service = new SearchLogService(
     { getRepository } as unknown as TransactionalConnection,
-    { maxLogsPerChannel }
+    { maxLogsPerChannel },
   );
   return { service, insert, getRepository };
 }
@@ -77,12 +77,12 @@ describe('Search log storage', () => {
       expect(BetterSearchPlugin.options.maxLogsPerChannel).toBe(10_000);
       for (const limit of [false, 0, 1, 100_000] as const) {
         expect(() =>
-          BetterSearchPlugin.init({ maxLogsPerChannel: limit })
+          BetterSearchPlugin.init({ maxLogsPerChannel: limit }),
         ).not.toThrow();
       }
       for (const limit of [-1, 1.5, Infinity, NaN]) {
         expect(() =>
-          BetterSearchPlugin.init({ maxLogsPerChannel: limit })
+          BetterSearchPlugin.init({ maxLogsPerChannel: limit }),
         ).toThrow();
       }
     } finally {

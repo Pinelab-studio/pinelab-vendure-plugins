@@ -1,20 +1,20 @@
 import {
   Channel,
+  ChannelAware,
   Customer,
   DeepPartial,
-  VendureEntity,
-  ChannelAware,
   Money,
+  VendureEntity,
 } from '@vendure/core';
 import {
+  Check,
+  Column,
   Entity,
   Index,
+  JoinTable,
+  ManyToMany,
   ManyToOne,
   OneToMany,
-  ManyToMany,
-  JoinTable,
-  Column,
-  Check,
   RelationId,
 } from 'typeorm';
 import { WalletAdjustment } from './wallet-adjustment.entity';
@@ -35,11 +35,32 @@ export class Wallet extends VendureEntity implements ChannelAware {
   name!: string;
 
   @Index({ unique: true })
-  @Column({
-    type: 'varchar',
-    nullable: true,
-  })
-  code?: string;
+  @Column({ name: 'code', type: 'varchar', nullable: true })
+  legacyCode?: string | null;
+
+  @Index({ unique: true })
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  hashedCode?: string;
+
+  @Index()
+  @Column({ type: 'varchar', nullable: true })
+  createdForOrder?: string;
+
+  @Column({ type: 'text', nullable: true })
+  note?: string;
+
+  private issuedCode?: string;
+
+  /**
+   * Code is only available on creation of giftcards. After that, only hashedCode is available
+   */
+  get code(): string | undefined {
+    return this.issuedCode ?? this.legacyCode ?? undefined;
+  }
+
+  set code(code: string | undefined) {
+    this.issuedCode = code;
+  }
 
   @Column()
   currencyCode!: string;
@@ -57,6 +78,9 @@ export class Wallet extends VendureEntity implements ChannelAware {
   @Column({ type: 'json', nullable: true })
   metadata?: Record<string, unknown>;
 
-  @OneToMany(() => WalletAdjustment, (e) => e.wallet)
+  @OneToMany(
+    () => WalletAdjustment,
+    (e) => e.wallet,
+  )
   adjustments!: WalletAdjustment[];
 }

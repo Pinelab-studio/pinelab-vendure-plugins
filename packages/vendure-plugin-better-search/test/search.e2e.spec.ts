@@ -1,8 +1,8 @@
+import { AssetServerPlugin } from '@vendure/asset-server-plugin';
 import {
   CurrencyCode,
   LanguageCode,
 } from '@vendure/common/lib/generated-types';
-import { AssetServerPlugin } from '@vendure/asset-server-plugin';
 import {
   DefaultLogger,
   EventBus,
@@ -16,19 +16,19 @@ import {
   registerInitializer,
   SimpleGraphQLClient,
   SqljsInitializer,
-  testConfig,
   TestServer,
+  testConfig,
 } from '@vendure/testing';
+import gql from 'graphql-tag';
 import path from 'path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import gql from 'graphql-tag';
 import { initialData } from '../../test/src/initial-data';
 import { waitFor } from '../../test/src/test-helpers';
-import { BetterSearchPlugin, BetterSearchLog } from '../src';
-import { SearchLogService } from '../src/services/search-log.service';
-import { SearchLogAggregationService } from '../src/services/search-log-aggregation.service';
+import { BetterSearchLog, BetterSearchPlugin } from '../src';
 import { BetterSearchIndexEvent } from '../src/events/better-search-index.event';
 import { IndexService } from '../src/services/index.service';
+import { SearchLogService } from '../src/services/search-log.service';
+import { SearchLogAggregationService } from '../src/services/search-log-aggregation.service';
 import {
   ASSIGN_PRODUCTS_TO_CHANNEL,
   CREATE_CHANNEL,
@@ -145,7 +145,7 @@ describe('Additional GraphQL fields', () => {
       collections: { items: Array<{ id: string; name: string }> };
     }>(FILTER_FIXTURES);
     const electronics = fixtures.collections.items.find(
-      (collection) => collection.name === 'Electronics'
+      (collection) => collection.name === 'Electronics',
     )!;
     const result = await shopClient.query<{
       search: { items: Array<{ customReference: string; slug: string }> };
@@ -161,7 +161,7 @@ describe('Additional GraphQL fields', () => {
       'wireless-mouse-usb',
     ]);
     expect(result.search.items.map((item) => item.customReference)).toEqual(
-      Array(6).fill('someStringThatIsUnique')
+      Array(6).fill('someStringThatIsUnique'),
     );
   });
 
@@ -187,7 +187,7 @@ describe('Additional GraphQL fields', () => {
       { assetThumbnail: 'storedonlythumbnailtoken' },
     ]);
     expect(result.__type.fields.map((field) => field.name)).not.toContain(
-      'privateSearchValue'
+      'privateSearchValue',
     );
     const unsearchable = await shopClient.query(STORED_ONLY_FIELDS_QUERY, {
       input: { term: 'storedonlythumbnailtoken' },
@@ -350,7 +350,7 @@ describe('Relevance', () => {
     expect(slugs).toContain('wireless-mouse');
     expect(
       slugs.indexOf('wireless-mouse'),
-      'concise match should rank first'
+      'concise match should rank first',
     ).toBe(0);
   });
 });
@@ -374,13 +374,13 @@ describe('Pagination', () => {
       products: { items: Array<{ id: string; slug: string }> };
     };
     const apple = productsResult.products.items.find(
-      (product) => product.slug === 'apple'
+      (product) => product.slug === 'apple',
     )!;
     const before = await shopClient.query<SearchQueryResult>(SEARCH_QUERY, {
       input: { term: 'apple', groupByProduct: true },
     });
     const assetBefore = before.search.items.find(
-      (item) => item.productId === apple.id
+      (item) => item.productId === apple.id,
     )?.productAsset;
     expect(assetBefore?.id).toBeTruthy();
 
@@ -400,7 +400,7 @@ describe('Pagination', () => {
     });
     expect(
       after.search.items.find((item) => item.productId === apple.id)
-        ?.productAsset
+        ?.productAsset,
     ).toMatchObject({
       id: assetBefore!.id,
       preview: expect.stringMatching(/^http:\/\/localhost:3051\/assets\//),
@@ -417,10 +417,10 @@ describe('Pagination', () => {
     await expectSearchPrices(firstPage.search.items);
     await expectSearchPrices(secondPage.search.items);
     const firstProductIds = firstPage.search.items.map(
-      (item) => item.productId
+      (item) => item.productId,
     );
     const secondProductIds = secondPage.search.items.map(
-      (item) => item.productId
+      (item) => item.productId,
     );
 
     expect(firstProductIds).toHaveLength(3);
@@ -429,7 +429,7 @@ describe('Pagination', () => {
     expect(new Set(secondProductIds).size).toBe(3);
     // Make sure there is no overlap between resultsets: no overlap means pagination works
     expect(secondProductIds.every((id) => !firstProductIds.includes(id))).toBe(
-      true
+      true,
     );
   });
 });
@@ -446,11 +446,11 @@ describe('Filtering', () => {
     }>(FILTER_FIXTURES);
     const values = result.facets.items.flatMap((facet) => facet.values);
     sportsId = values.find(
-      (value) => value.name.toLowerCase() === 'sports'
+      (value) => value.name.toLowerCase() === 'sports',
     )!.id;
     nikeId = values.find((value) => value.name.toLowerCase() === 'nike')!.id;
     electronicsId = result.collections.items.find(
-      (collection) => collection.name === 'Electronics'
+      (collection) => collection.name === 'Electronics',
     )!.id;
   });
 
@@ -480,9 +480,9 @@ describe('Filtering', () => {
       });
       expect(result.search.totalItems).toBe(expectedSlugs.length);
       expect(result.search.items.map((item) => item.slug).sort()).toEqual(
-        expectedSlugs
+        expectedSlugs,
       );
-    }
+    },
   );
 
   it('searches by collectionIds containing a single ID', async () => {
@@ -552,7 +552,7 @@ describe('searchSuggestions', () => {
         searchSuggestions: { suggestion: string }[];
       }>(SEARCH_SUGGESTIONS_QUERY, { term });
       expect(result.searchSuggestions).toEqual([]);
-    }
+    },
   );
 });
 
@@ -588,7 +588,7 @@ describe('Multi-channel and multi-language', () => {
       products: { items: Array<{ id: string; slug: string; name: string }> };
     };
     const appleProduct = productsResult.products.items.find(
-      (p) => p.slug === 'apple'
+      (p) => p.slug === 'apple',
     );
     appleProductId = appleProduct!.id;
 
@@ -691,7 +691,7 @@ describe('Multi-channel and multi-language', () => {
       await waitFor(
         () => expected.every((key) => completed.has(key)) || undefined,
         100,
-        10000
+        10000,
       );
       for (const token of ['e2e-default-channel', secondChannelToken]) {
         shopClient.setChannelToken(token);
@@ -709,18 +709,18 @@ describe('Multi-channel and multi-language', () => {
               const result = await shopClient.query(
                 SEARCH_QUERY,
                 { input: { term } },
-                { languageCode }
+                { languageCode },
               );
               return (
                 result.search.items.some(
                   (item: SearchResultItem) =>
                     item.productId === appleProductId &&
-                    item.productName === term
+                    item.productName === term,
                 ) || undefined
               );
             },
             100,
-            15000
+            15000,
           );
         }
       }
@@ -764,7 +764,7 @@ describe('Multi-channel and multi-language', () => {
       },
     });
 
-    const event = await waitFor(() => (!!indexEvent ? indexEvent : undefined));
+    const event = await waitFor(() => (indexEvent ? indexEvent : undefined));
     subscription.unsubscribe();
     expect(event.numberOfProductsIndexed).toBe(1);
     expect(event.type).toBe('partial');
@@ -774,7 +774,7 @@ describe('Multi-channel and multi-language', () => {
       {
         input: { term: 'Apfel' },
       },
-      { languageCode: 'de' }
+      { languageCode: 'de' },
     );
     expect(germanResult.search.totalItems).toBeGreaterThan(0);
     expect(germanResult.search.items[0].slug).toBe('apfel');
@@ -789,7 +789,7 @@ describe('Partial reindexing', () => {
     };
     const products = ['apple-repeated', 'apple-banana-orange'].map((slug) => {
       const product = productsResult.products.items.find(
-        (item) => item.slug === slug
+        (item) => item.slug === slug,
       );
       expect(product).toBeDefined();
       return product!;
@@ -811,8 +811,8 @@ describe('Partial reindexing', () => {
               },
             ],
           },
-        })
-      )
+        }),
+      ),
     );
 
     const result = await waitFor(
@@ -821,16 +821,16 @@ describe('Partial reindexing', () => {
           input: { term: 'Concurrent Reindex Product' },
         })) as { search: { items: SearchResultItem[] } };
         const resultIds = new Set(
-          response.search.items.map((item) => item.productId)
+          response.search.items.map((item) => item.productId),
         );
         return products.every((product) => resultIds.has(product.id))
           ? response.search.items.filter((item) =>
-              products.some((product) => product.id === item.productId)
+              products.some((product) => product.id === item.productId),
             )
           : undefined;
       },
       100,
-      10000
+      10000,
     );
 
     expect(result).toHaveLength(2);
@@ -948,8 +948,8 @@ describe('Stores search events', () => {
       expect(
         await repository.findOne({
           where: { term: 'zzzzzzzzzzzzzzzzzzzzzzzz', resultCount: 0 },
-        })
-      ).not.toBeNull()
+        }),
+      ).not.toBeNull(),
     );
     await adminClient.query(SEARCH_QUERY, {
       input: { term: 'log-admin-only' },
@@ -965,7 +965,7 @@ describe('Stores search events', () => {
           { term: 'log-suggestion-only' },
           { term: 'ab' },
         ],
-      })
+      }),
     ).toBe(0);
   });
 
@@ -982,7 +982,7 @@ describe('Stores search events', () => {
         languageCode: i % 2 ? LanguageCode.de : LanguageCode.en,
         createdAt: time,
         updatedAt: time,
-      }))
+      })),
     );
     const cleanup = new SearchLogService(connection, { maxLogsPerChannel: 2 });
     await cleanup.cleanup();
@@ -1101,12 +1101,12 @@ describe('Search log aggregates', () => {
     });
     expect(empty.searchLogAggregates).toEqual({ totalItems: 2, items: [] });
     await expect(
-      shopClient.query(SEARCH_LOG_AGGREGATES, variables)
+      shopClient.query(SEARCH_LOG_AGGREGATES, variables),
     ).rejects.toThrow();
     await adminClient.asAnonymousUser();
     try {
       await expect(
-        adminClient.query(SEARCH_LOG_AGGREGATES, variables)
+        adminClient.query(SEARCH_LOG_AGGREGATES, variables),
       ).rejects.toThrow();
     } finally {
       await adminClient.asSuperAdmin();
@@ -1129,7 +1129,7 @@ describe('Search log aggregates', () => {
       id: response.searchLogAggregates.items[0].id,
     });
     expect(await adminClient.query(SEARCH_LOG_AGGREGATES, variables)).toEqual(
-      response
+      response,
     );
     const service = server.app.get(SearchLogAggregationService);
     const otherCtx = await server.app

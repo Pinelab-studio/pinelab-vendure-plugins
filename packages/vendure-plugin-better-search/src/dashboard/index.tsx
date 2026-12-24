@@ -1,7 +1,7 @@
 import {
   DashboardRouteDefinition,
-  ListPage,
   defineDashboardExtension,
+  ListPage,
 } from '@vendure/dashboard';
 import { graphql } from '@/gql';
 

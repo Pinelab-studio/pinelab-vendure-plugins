@@ -1,22 +1,22 @@
 import { PluginCommonModule, Type, VendurePlugin } from '@vendure/core';
-import { MinisearchEngine } from './config/minisearch-engine';
 import {
   adminApiExtensions,
   createShopApiExtensions,
 } from './api/api-extensions';
-import { SearchAdminResolver } from './api/search-admin.resolver';
 import { SearchShopResolver } from './api/search.resolver';
-import { BETTER_SEARCH_PLUGIN_OPTIONS } from './constants';
-import { SearchService } from './services/search.service';
-import { BetterSearchOptions } from './types';
-import { IndexService } from './services/index.service';
-import { BetterSearchIndex } from './entities/better-search-index.entity';
+import { SearchAdminResolver } from './api/search-admin.resolver';
+import { SearchLogResolver } from './api/search-log.resolver';
+import { MinisearchEngine } from './config/minisearch-engine';
 import { betterSearchReindexTask } from './config/reindex-task';
 import { betterSearchLogCleanupTask } from './config/search-log-cleanup-task';
+import { BETTER_SEARCH_PLUGIN_OPTIONS } from './constants';
+import { BetterSearchIndex } from './entities/better-search-index.entity';
 import { BetterSearchLog } from './entities/better-search-log.entity';
+import { IndexService } from './services/index.service';
+import { SearchService } from './services/search.service';
 import { SearchLogService } from './services/search-log.service';
 import { SearchLogAggregationService } from './services/search-log-aggregation.service';
-import { SearchLogResolver } from './api/search-log.resolver';
+import { BetterSearchOptions } from './types';
 
 @VendurePlugin({
   imports: [PluginCommonModule],
@@ -38,7 +38,7 @@ import { SearchLogResolver } from './api/search-log.resolver';
         schedule:
           BetterSearchPlugin.options.reindexSchedule ??
           ((cron) => cron.everyDayAt(4, 0)),
-      })
+      }),
     );
     return config;
   },
@@ -67,7 +67,7 @@ export class BetterSearchPlugin {
       searchLogAggregationCacheTtlSeconds < 0
     ) {
       throw new Error(
-        'searchLogAggregationCacheTtlSeconds must be a finite non-negative integer'
+        'searchLogAggregationCacheTtlSeconds must be a finite non-negative integer',
       );
     }
     const maxLogsPerChannel = options.maxLogsPerChannel ?? 10_000;
@@ -78,10 +78,10 @@ export class BetterSearchPlugin {
         maxLogsPerChannel < 0)
     ) {
       throw new Error(
-        'maxLogsPerChannel must be a finite non-negative integer or false'
+        'maxLogsPerChannel must be a finite non-negative integer or false',
       );
     }
-    this.options = {
+    BetterSearchPlugin.options = {
       ...options,
       maxLogsPerChannel,
       searchLogAggregationCacheTtlSeconds,

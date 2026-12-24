@@ -1,9 +1,9 @@
 {
   "name": "@pinelab/vendure-plugin-accept-blue",
-  "version": "3.9.1",
+  "version": "3.10.0",
   "description": "Vendure plugin for creating subscriptions with the Accept Blue platform",
   "author": "Martijn van de Brug <martijn@pinelab.studio>",
-  "homepage": "https://plugins.pinelab.studio/",
+  "homepage": "https://engineering.pinelab.studio/",
   "repository": "https://github.com/Pinelab-studio/pinelab-vendure-plugins",
   "license": "MIT",
   "private": false,
@@ -22,7 +22,7 @@
     "start": "nodemon --exec ts-node --swc --transpile-only test/dev-server.ts",
     "generate": "graphql-codegen",
     "test": "vitest run --bail 1",
-    "lint": "eslint ."
+    "lint": "biome check ."
   },
   "dependencies": {
     "axios": "1.6.2",

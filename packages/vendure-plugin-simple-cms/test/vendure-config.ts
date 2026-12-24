@@ -1,22 +1,24 @@
+import path from 'node:path';
+import { AssetServerPlugin } from '@vendure/asset-server-plugin';
 import {
-  Product,
-  ProductVariant,
+  Asset,
+  Collection,
   DefaultLogger,
   DefaultSearchPlugin,
   LogLevel,
   mergeConfig,
+  Product,
+  ProductVariant,
   VendureConfig,
-  Asset,
 } from '@vendure/core';
 import { DashboardPlugin } from '@vendure/dashboard/plugin';
 import { testConfig } from '@vendure/testing';
-import path from 'path';
 import { SimpleCmsPlugin } from '../src';
-import { AssetServerPlugin } from '@vendure/asset-server-plugin';
 
 export const config: VendureConfig = mergeConfig(testConfig, {
   logger: new DefaultLogger({ level: LogLevel.Debug }),
   apiOptions: {
+    port: Number(process.env.SIMPLE_CMS_PORT ?? 3050),
     adminApiPlayground: {},
     shopApiPlayground: {},
   },
@@ -121,6 +123,27 @@ export const config: VendureConfig = mergeConfig(testConfig, {
                 component: 'product-multi-form-input',
                 selectionMode: 'variant',
               },
+            },
+          ],
+        },
+        quickFilter: {
+          displayName: 'Quick Filter',
+          allowMultiple: true,
+          fields: [
+            { name: 'key', type: 'string', isTranslatable: false },
+            {
+              name: 'collections',
+              type: 'relation',
+              entity: Collection,
+              graphQLType: 'Collection',
+              list: true,
+            },
+            {
+              name: 'featuredCollection',
+              type: 'relation',
+              entity: Collection,
+              graphQLType: 'Collection',
+              nullable: true,
             },
           ],
         },

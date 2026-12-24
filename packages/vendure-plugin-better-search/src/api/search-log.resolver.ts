@@ -1,7 +1,7 @@
 import { Args, Query, Resolver } from '@nestjs/graphql';
 import { Allow, Ctx, Permission, RequestContext } from '@vendure/core';
-import { SearchLogAggregateListOptions } from './generated/graphql';
 import { SearchLogAggregationService } from '../services/search-log-aggregation.service';
+import { SearchLogAggregateListOptions } from './generated/graphql';
 
 /** Exposes retained search analytics to catalog administrators only. */
 @Resolver()
@@ -14,7 +14,7 @@ export class SearchLogResolver {
   @Allow(Permission.ReadCatalog)
   searchLogAggregates(
     @Ctx() ctx: RequestContext,
-    @Args('options') options?: SearchLogAggregateListOptions
+    @Args('options') options?: SearchLogAggregateListOptions,
   ) {
     return this.aggregation.findAll(ctx, options ?? {});
   }

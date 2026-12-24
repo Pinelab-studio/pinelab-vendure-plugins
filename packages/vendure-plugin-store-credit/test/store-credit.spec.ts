@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   ChannelService,
   DefaultLogger,
@@ -9,7 +10,8 @@ import {
   idsAreEqual,
   LogLevel,
   mergeConfig,
-  OrderLine,
+  Order,
+  Payment,
   PaymentMethod,
   Product,
   ProductVariant,
@@ -29,7 +31,10 @@ import {
 } from '@vendure/testing';
 import { TestServer } from '@vendure/testing/lib/test-server';
 import { getSuperadminContext } from '@vendure/testing/lib/utils/get-superadmin-context';
-import { beforeAll, describe, expect, it, vi, beforeEach } from 'vitest';
+import gql from 'graphql-tag';
+import { firstValueFrom } from 'rxjs';
+import { filter, take, timeout, toArray } from 'rxjs/operators';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { LanguageCode } from '../../test/src/generated/admin-graphql';
 import { AddPaymentToOrder } from '../../test/src/generated/shop-graphql';
 import { initialData } from '../../test/src/initial-data';
@@ -50,19 +55,23 @@ import {
   WalletAdjustment,
 } from '../src/api/generated/graphql';
 import { storeCreditPaymentHandler } from '../src/config/payment-method-handler';
+import { Wallet as WalletEntity } from '../src/entities/wallet.entity';
+import { GiftCardsCreatedEvent } from '../src/events/gift-cards-created.event';
+import { createWalletsForCustomers } from '../src/services/exported-helpers';
+import { WalletService } from '../src/services/wallet.service';
 import { StoreCreditPlugin } from '../src/store-credit.plugin';
 import {
   ADJUST_BALANCE_FOR_WALLET,
   buildRandomAmounts,
   CANCEL_ORDER,
-  channel2Input,
-  channel3Input,
-  channel4Input,
   CREATE_CHANNEL,
   CREATE_PAYMENT_METHOD,
   CREATE_PRODUCT,
   CREATE_PRODUCT_VARIANTS,
   CREATE_WALLET,
+  channel2Input,
+  channel3Input,
+  channel4Input,
   GET_CUSTOMER_WITH_WALLETS,
   GET_WALLET_BY_CODE,
   GET_WALLET_WITH_ADJUSTMENTS,
@@ -71,17 +80,13 @@ import {
   sum,
   WalletAdjustmentSubscriber,
 } from './helpers';
-import gql from 'graphql-tag';
-import { createWalletsForCustomers } from '../src/services/exported-helpers';
-import { GiftCardsCreatedEvent } from '../src/events/gift-cards-created.event';
-import { firstValueFrom } from 'rxjs';
-import { filter, take, toArray } from 'rxjs/operators';
 
 let server: TestServer;
 let adminClient: SimpleGraphQLClient;
 let shopClient: SimpleGraphQLClient;
 let serverStarted = false;
 let ctx: RequestContext;
+let giftCardForTest: (() => { price: number; cardCode: string }) | undefined;
 
 beforeAll(async () => {
   registerInitializer('sqljs', new SqljsInitializer('__data__'));
@@ -92,13 +97,15 @@ beforeAll(async () => {
     },
     plugins: [
       StoreCreditPlugin.init({
-        createGiftCardWallet: async (ctx, injector, order, orderLine) => {
+        createGiftCardWallet: async (ctx, injector, _order, orderLine) => {
           const entityHydrator = injector.get(EntityHydrator);
           await entityHydrator.hydrate(ctx, orderLine, {
             relations: ['productVariant'],
           });
           if (idsAreEqual(orderLine.productVariant.productId, 2)) {
-            return { price: 100, cardCode: '8pZ2nL9qX5mB' };
+            return (
+              giftCardForTest?.() ?? { price: 100, cardCode: '8pZ2nL9qX5mB' }
+            );
           }
           if (
             idsAreEqual(orderLine.productVariant.productId, 3) &&
@@ -195,10 +202,10 @@ describe('Wallets and Adjustments', () => {
     });
     expect(customer).toBeDefined();
     expect(customer).not.toBeNull();
-    expect(customer!.wallets).toBeDefined();
-    expect(customer!.wallets.totalItems).toBeGreaterThanOrEqual(1);
-    expect(customer!.wallets.items.length).toBeGreaterThanOrEqual(1);
-    const wallet = customer!.wallets.items[0];
+    expect(customer?.wallets).toBeDefined();
+    expect(customer?.wallets.totalItems).toBeGreaterThanOrEqual(1);
+    expect(customer?.wallets.items.length).toBeGreaterThanOrEqual(1);
+    const wallet = customer?.wallets.items[0];
     expect(wallet.id).toBeDefined();
     expect(wallet.name).toBe('My Wallet');
   });
@@ -218,7 +225,7 @@ describe('Wallets and Adjustments', () => {
     expect(wallet.adjustments.items.length).toBe(1);
     expect(wallet.adjustments.items[0].amount).toBe(100);
     expect(wallet.adjustments.items[0].description).toBe(
-      'Adjusted by superadmin'
+      'Adjusted by superadmin',
     );
     expect(wallet.adjustments.items[0].mutatedBy.id).toBe('T_1');
   });
@@ -246,7 +253,7 @@ describe('Wallets and Adjustments', () => {
       GET_WALLET_WITH_ADJUSTMENTS,
       {
         id: 1,
-      }
+      },
     );
     expect(walletBefore.balance).toBe(30);
     expect(walletBefore.adjustments.items.length).toBe(2);
@@ -260,15 +267,15 @@ describe('Wallets and Adjustments', () => {
           amount: MAGIC_NUMBER,
           description: 'This should fail',
         },
-      })
+      }),
     ).rejects.toThrow(
-      'Update Failed: You passed the forbidden Magic Number 3131746989'
+      'Update Failed: You passed the forbidden Magic Number 3131746989',
     );
     const { wallet: walletAfter } = await adminClient.query(
       GET_WALLET_WITH_ADJUSTMENTS,
       {
         id: 1,
-      }
+      },
     );
     expect(walletAfter.balance).toBe(30);
     expect(walletAfter.adjustments.items.length).toBe(2);
@@ -294,7 +301,7 @@ describe('Wallets and Adjustments', () => {
     });
 
     const adjustments = [...wallet.adjustments.items].sort(
-      (a, b) => +new Date(a.createdAt) - +new Date(b.createdAt)
+      (a, b) => +new Date(a.createdAt) - +new Date(b.createdAt),
     );
 
     expect(adjustments.length).toBeGreaterThanOrEqual(N);
@@ -349,7 +356,7 @@ describe('Order with store credit payment', () => {
   it('Prepares an order for payment', async () => {
     await shopClient.asUserWithCredentials(
       'hayden.zieme12@hotmail.com',
-      'test'
+      'test',
     );
     const order = await addItem(shopClient, 'T_1', 1);
     const transitionRes = await proceedToArrangingPayment(shopClient, 1, {
@@ -366,10 +373,57 @@ describe('Order with store credit payment', () => {
     expect(order.totalWithTax).toBe(155880);
   });
 
+  it.each(['0', '-500', '10.5', '100abc', ''])(
+    'Rejects invalid store-credit amount %j without changing the wallet balance',
+    async (amount) => {
+      const { wallet: before } = await adminClient.query(
+        GET_WALLET_WITH_ADJUSTMENTS,
+        { id: 1 },
+      );
+      await expect(
+        shopClient.query(AddPaymentToOrder, {
+          input: {
+            method: 'store-credit',
+            metadata: { walletId: 1, amount },
+          },
+        }),
+      ).rejects.toThrow('Payment amount must be a positive integer');
+      const { wallet: after } = await adminClient.query(
+        GET_WALLET_WITH_ADJUSTMENTS,
+        { id: 1 },
+      );
+      expect(after.balance).toBe(before.balance);
+      expect(after.adjustments.totalItems).toBe(before.adjustments.totalItems);
+    },
+  );
+
+  it('Declines payment with both a wallet ID and a gift card code without debiting the wallet', async () => {
+    const { wallet: before } = await adminClient.query(
+      GET_WALLET_WITH_ADJUSTMENTS,
+      { id: 1 },
+    );
+    const { addPaymentToOrder } = await shopClient.query(AddPaymentToOrder, {
+      input: {
+        method: 'store-credit',
+        metadata: { walletId: 1, giftCardCode: 'UNRECOGNIZED', amount: 50 },
+      },
+    });
+    expect(addPaymentToOrder.errorCode).toBe('PAYMENT_DECLINED_ERROR');
+    const { wallet: after } = await adminClient.query(
+      GET_WALLET_WITH_ADJUSTMENTS,
+      { id: 1 },
+    );
+    expect(after.balance).toBe(before.balance);
+    expect(after.adjustments.totalItems).toBe(before.adjustments.totalItems);
+    expect(addPaymentToOrder.paymentErrorMessage).toBe(
+      'Provide either a wallet ID or a gift card code, not both',
+    );
+  });
+
   it('Should partially pay for order with store-credit using amount input', async () => {
     const { wallet: walletBefore } = await adminClient.query(
       GET_WALLET_WITH_ADJUSTMENTS,
-      { id: 1 }
+      { id: 1 },
     );
     const { addPaymentToOrder } = await shopClient.query(AddPaymentToOrder, {
       input: {
@@ -383,7 +437,7 @@ describe('Order with store credit payment', () => {
     expect(order.state).toBe('ArrangingPayment');
     const { wallet: walletAfter } = await adminClient.query(
       GET_WALLET_WITH_ADJUSTMENTS,
-      { id: 1 }
+      { id: 1 },
     );
     expect(walletAfter.balance).toBe(walletBefore.balance - 100_000);
     const lastAdjustment =
@@ -395,7 +449,7 @@ describe('Order with store credit payment', () => {
   it('Should pay outstanding amount for order without specifying amount', async () => {
     const { wallet: walletBefore } = await adminClient.query(
       GET_WALLET_WITH_ADJUSTMENTS,
-      { id: 1 }
+      { id: 1 },
     );
     const { addPaymentToOrder: order } = await shopClient.query(
       AddPaymentToOrder,
@@ -404,14 +458,14 @@ describe('Order with store credit payment', () => {
           method: 'store-credit',
           metadata: { walletId: 1 },
         },
-      }
+      },
     );
     expect(order?.errorCode).toBeUndefined();
     expect(order.id).toBeDefined();
     expect(order.state).toBe('PaymentSettled');
     const { wallet: walletAfter } = await adminClient.query(
       GET_WALLET_WITH_ADJUSTMENTS,
-      { id: 1 }
+      { id: 1 },
     );
     const leftToPay = order.totalWithTax - 100_000; // already paid in previous test
     expect(walletAfter.balance).toBeLessThan(walletBefore.balance);
@@ -432,12 +486,12 @@ describe('Order with store credit payment', () => {
           customerId: 1,
           name: 'My Other Wallet',
         },
-      }
+      },
     );
 
     await shopClient.asUserWithCredentials(
       'hayden.zieme12@hotmail.com',
-      'test'
+      'test',
     );
 
     await addItem(shopClient, 'T_1', 1);
@@ -523,11 +577,11 @@ describe('Channel awareness', () => {
             walletId: String(walletForChannel3.id).replace('T_', ''),
           }, // wallet from channel 3, while we are in channel 2
         },
-      }
+      },
     );
     expect(err?.errorCode).toBe('PAYMENT_DECLINED_ERROR');
     expect(err?.paymentErrorMessage).toBe(
-      'Wallet with id 4 is not assigned to the current channel'
+      'Wallet is not available for payment',
     );
   });
 
@@ -545,7 +599,7 @@ describe('Channel awareness', () => {
     adminClient.setChannelToken(channel2Input.token);
     const { wallet: walletAfter } = await adminClient.query(
       GET_WALLET_WITH_ADJUSTMENTS,
-      { id: String(walletForChannel2.id).replace('T_', '') }
+      { id: String(walletForChannel2.id).replace('T_', '') },
     );
     expect(walletAfter.balance).toBeLessThan(1000000);
   });
@@ -559,7 +613,7 @@ describe('Channel awareness', () => {
           method: 'store-credit',
           metadata: { walletId: walletForChannel3.id }, // wallet from channel 3, while we are in channel 4
         },
-      }
+      },
     );
     expect(err?.errorCode).toBe('PAYMENT_DECLINED_ERROR');
   });
@@ -590,7 +644,7 @@ describe('Refunding Order', () => {
     shopClient.setChannelToken(E2E_DEFAULT_CHANNEL_TOKEN);
     await shopClient.asUserWithCredentials(
       'hayden.zieme12@hotmail.com',
-      'test'
+      'test',
     );
     let activeOrder = await getActiveOrder(shopClient);
     while (activeOrder) {
@@ -601,11 +655,13 @@ describe('Refunding Order', () => {
     }
     await shopClient.asUserWithCredentials(
       'hayden.zieme12@hotmail.com',
-      'test'
+      'test',
     );
     const order = await createSettledOrder(shopClient, 1);
     orderToRefund = order;
-    paymentToRefund = order.payments?.[0]!;
+    const payment = order.payments?.[0];
+    if (!payment) throw new Error('Order payment not found');
+    paymentToRefund = payment;
     expect(order.id).toBeDefined();
     expect(order.state).toBe('PaymentSettled');
     expect(order.payments?.length).toBe(1);
@@ -626,9 +682,9 @@ describe('Refunding Order', () => {
           reason: 'Product Damaged',
           walletId: walletWithEuroCurrency.id,
         },
-      })
+      }),
     ).rejects.toThrow(
-      "Wallet currency 'EUR' does not match order currency 'USD'. Can not refund payment to this wallet."
+      "Wallet currency 'EUR' does not match order currency 'USD'. Can not refund payment to this wallet.",
     );
   });
 
@@ -644,16 +700,16 @@ describe('Refunding Order', () => {
           reason: 'Product Damaged',
           walletId: refundWallet.id,
         },
-      })
+      }),
     ).rejects.toThrow(
-      'Refund amount 492239 is greater than payment amount 492140'
+      'Refund amount 492239 is greater than payment amount 492140',
     );
   });
 
   it('Should refund payment to store credit', async () => {
     const { wallet: walletBefore } = await adminClient.query(
       GET_WALLET_WITH_ADJUSTMENTS,
-      { id: refundWallet.id }
+      { id: refundWallet.id },
     );
     expect(walletBefore.balance).toBe(0);
     const { refundPaymentToStoreCredit: adjustment } = await adminClient.query<
@@ -670,17 +726,17 @@ describe('Refunding Order', () => {
     expect(adjustment.id).toBeDefined();
     expect(adjustment.amount).toBe(492140);
     expect(adjustment.description).toBe(
-      `Refund for order ${orderToRefund.code}: Product Damaged`
+      `Refund for order ${orderToRefund.code}: Product Damaged`,
     );
     const { wallet: walletAfter } = await adminClient.query(
       GET_WALLET_WITH_ADJUSTMENTS,
-      { id: refundWallet.id }
+      { id: refundWallet.id },
     );
     expect(walletAfter.balance).toBe(492140);
     expect(walletAfter.adjustments.items.length).toBe(1);
     expect(walletAfter.adjustments.items[0].amount).toBe(492140);
     expect(walletAfter.adjustments.items[0].description).toContain(
-      `Refund for order ${orderToRefund.code}: Product Damaged`
+      `Refund for order ${orderToRefund.code}: Product Damaged`,
     );
   });
 
@@ -714,7 +770,7 @@ describe('Refunding Order', () => {
           }
         }
       `,
-      { id: orderToRefund.id }
+      { id: orderToRefund.id },
     );
     const payment = order.payments.find((p) => p.id === paymentToRefund.id);
     const refund = payment?.refunds?.[0];
@@ -731,7 +787,7 @@ describe('Refunding Order', () => {
       transactionId: "Refunded to wallet 'My new wallet' (6)",
     });
     expect(order.history.items[order.history.items.length - 1].data.note).toBe(
-      `Refunded 492140 for order ${orderToRefund.code}: Product Damaged`
+      `Refunded 492140 for order ${orderToRefund.code}: Product Damaged`,
     );
   });
 
@@ -767,7 +823,7 @@ describe('Refunding Order', () => {
           shipping: 0,
           adjustment: 0,
         },
-      }
+      },
     );
     expect(result.refundOrder).toMatchObject({
       errorCode: 'REFUND_AMOUNT_ERROR',
@@ -788,7 +844,7 @@ describe('Exported helpers', () => {
       },
       'superadmin',
       undefined,
-      2
+      2,
     );
     expect(wallets.length).toBe(5);
     wallets.forEach((wallet) => {
@@ -806,17 +862,32 @@ describe('Gift Card Wallet CRUD', () => {
       MutationCreateWalletArgs
     >(CREATE_WALLET, {
       input: {
-        name: 'My Gift Card',
+        name: 'Gift card 7K9P2W1Z8N',
         code: '7K9P2W1Z8N',
       },
     });
     expect(wallet.id).toBeDefined();
-    expect(wallet.name).toBe('My Gift Card');
+    expect(wallet.name).toBe('Gift card');
     expect(wallet.code).toBe('7K9P2W1Z8N');
     expect(wallet.currencyCode).toBe('USD');
+
+    const stored = await server.app
+      .get(TransactionalConnection)
+      .getRepository(ctx, WalletEntity)
+      .findOneByOrFail({ id: String(wallet.id).replace('T_', '') });
+    expect(stored.legacyCode).toBeNull();
+    expect(stored.hashedCode).toBe(
+      '1183e345e3efaa9171e60ee860ccd4b93996d3a5ab95a9c433c029f651e74938',
+    );
+    expect(JSON.stringify(stored)).not.toContain(wallet.code);
+
+    const { wallet: fetched } = await adminClient.query(GET_GIFT_CARD_DETAILS, {
+      id: wallet.id,
+    });
+    expect(fetched.code).toBeNull();
   });
 
-  it('Should find wallet by code', async () => {
+  it('Should find a new gift card by code without returning its plaintext', async () => {
     // Use adminClient: walletByCode on the admin API requires UpdateOrder permission,
     // which superadmin has. Using adminClient avoids polluting the shopClient's
     // active order state which is relied on by later test blocks.
@@ -827,8 +898,8 @@ describe('Gift Card Wallet CRUD', () => {
       code: '7K9P2W1Z8N',
     });
     expect(wallet.id).toBeDefined();
-    expect(wallet.name).toBe('My Gift Card');
-    expect(wallet.code).toBe('7K9P2W1Z8N');
+    expect(wallet.name).toBe('Gift card');
+    expect(wallet.code).toBeNull();
     expect(wallet.currencyCode).toBe('USD');
   });
 
@@ -860,7 +931,7 @@ describe('Gift Card Payment', () => {
   it('Prepares an order for payment', async () => {
     await shopClient.asUserWithCredentials(
       'hayden.zieme12@hotmail.com',
-      'test'
+      'test',
     );
     const order = await addItem(shopClient, 'T_1', 1);
     const transitionRes = await proceedToArrangingPayment(shopClient, 1, {
@@ -880,7 +951,7 @@ describe('Gift Card Payment', () => {
   it('Should partially pay for order with gift card', async () => {
     const { wallet: walletBefore } = await adminClient.query(
       GET_WALLET_WITH_ADJUSTMENTS,
-      { id: 12 }
+      { id: 12 },
     );
     const { addPaymentToOrder } = await shopClient.query(AddPaymentToOrder, {
       input: {
@@ -894,7 +965,7 @@ describe('Gift Card Payment', () => {
     expect(order.state).toBe('ArrangingPayment');
     const { wallet: walletAfter } = await adminClient.query(
       GET_WALLET_WITH_ADJUSTMENTS,
-      { id: 12 }
+      { id: 12 },
     );
     expect(walletAfter.balance).toBe(walletBefore.balance - 100_000);
     const lastAdjustment =
@@ -906,7 +977,7 @@ describe('Gift Card Payment', () => {
   it('Should pay outstanding amount for order using a gift card wallet without specifying amount', async () => {
     const { wallet: walletBefore } = await adminClient.query(
       GET_WALLET_WITH_ADJUSTMENTS,
-      { id: 12 }
+      { id: 12 },
     );
     const { addPaymentToOrder: order } = await shopClient.query(
       AddPaymentToOrder,
@@ -915,14 +986,14 @@ describe('Gift Card Payment', () => {
           method: 'store-credit',
           metadata: { giftCardCode: '7K9P2W1Z8N' },
         },
-      }
+      },
     );
     expect((order as any)?.errorCode).toBeUndefined();
     expect(order.id).toBeDefined();
     expect(order.state).toBe('PaymentSettled');
     const { wallet: walletAfter } = await adminClient.query(
       GET_WALLET_WITH_ADJUSTMENTS,
-      { id: 12 }
+      { id: 12 },
     );
     const leftToPay = order.totalWithTax - 100_000; // already paid in previous test
     expect(walletAfter.balance).toBeLessThan(walletBefore.balance);
@@ -935,35 +1006,37 @@ describe('Gift Card Payment', () => {
     expect(lastAdjustment.mutatedBy.id).toBe('T_2');
   });
 
-  it('Should fail to pay with a gift card with the wrong code', async () => {
-    await shopClient.asUserWithCredentials(
-      'hayden.zieme12@hotmail.com',
-      'test'
-    );
-
-    await addItem(shopClient, 'T_1', 1);
-
-    const transitionRes = await proceedToArrangingPayment(shopClient, 1, {
-      input: {
-        fullName: 'Martinho Pinelabio',
-        streetLine1: 'Verzetsstraat',
-        streetLine2: '12a',
-        city: 'Liwwa',
-        postalCode: '8923CP',
-        countryCode: 'NL',
-      },
-    });
-    expect((transitionRes as any)?.errorCode).toBeUndefined();
-    const { addPaymentToOrder } = await shopClient.query(AddPaymentToOrder, {
-      input: {
-        method: 'store-credit',
-        metadata: { giftCardCode: 'NON_EXISTENT_CODE' },
-      },
-    });
-    expect((addPaymentToOrder as any)?.errorCode).toBe(
-      'PAYMENT_DECLINED_ERROR'
-    );
-    await adminClient.query(CANCEL_ORDER, { id: 8 });
+  it('Declines unknown codes and stored hashes without persisting or returning them', async () => {
+    await createActiveOrderForChannel(E2E_DEFAULT_CHANNEL_TOKEN);
+    const order = await getActiveOrder(shopClient);
+    if (!order) throw new Error('Expected an active order');
+    const walletRepo = server.app
+      .get(TransactionalConnection)
+      .getRepository(ctx, WalletEntity);
+    const stored = await walletRepo.findOneByOrFail({ id: 12 });
+    for (const code of ['NON_EXISTENT_CODE', stored.hashedCode]) {
+      const { addPaymentToOrder } = await shopClient.query(
+        ADD_GIFT_CARD_PAYMENT,
+        {
+          metadata: { giftCardCode: code },
+        },
+      );
+      expect(addPaymentToOrder).toMatchObject({
+        errorCode: 'PAYMENT_DECLINED_ERROR',
+        paymentErrorMessage: 'No wallet found for gift card code',
+      });
+      expect(JSON.stringify(addPaymentToOrder)).not.toContain(code);
+    }
+    const payments = await getPersistedPayments(order.id);
+    expect(payments).toHaveLength(2);
+    for (const payment of payments) {
+      expect(payment.state).toBe('Declined');
+      expect(payment.metadata).toEqual({});
+      expect(payment.errorMessage).toBe('No wallet found for gift card code');
+    }
+    const updated = await walletRepo.findOneByOrFail({ id: stored.id });
+    expect(updated.balance).toBe(stored.balance);
+    await adminClient.query(CANCEL_ORDER, { id: order.id });
   });
 
   it('Should fail to pay with a gift card having insufficient funds', async () => {
@@ -979,7 +1052,7 @@ describe('Gift Card Payment', () => {
 
     await shopClient.asUserWithCredentials(
       'hayden.zieme12@hotmail.com',
-      'test'
+      'test',
     );
 
     await addItem(shopClient, 'T_1', 1);
@@ -1002,7 +1075,7 @@ describe('Gift Card Payment', () => {
       },
     });
     expect((addPaymentToOrder as any)?.errorCode).toBe(
-      'PAYMENT_DECLINED_ERROR'
+      'PAYMENT_DECLINED_ERROR',
     );
     await adminClient.query(CANCEL_ORDER, { id: 9 });
   });
@@ -1040,7 +1113,7 @@ describe('Auto-creation on OrderPlacedEvent', () => {
             stockOnHand: 100,
           },
         ],
-      }
+      },
     );
 
     expect(createProductVariants.length).toBe(1);
@@ -1051,11 +1124,11 @@ describe('Auto-creation on OrderPlacedEvent', () => {
     const eventBus = server.app.get(EventBus);
 
     const eventsPromise = firstValueFrom(
-      eventBus.ofType(GiftCardsCreatedEvent).pipe(take(1), toArray())
+      eventBus.ofType(GiftCardsCreatedEvent).pipe(take(1), toArray()),
     );
     await shopClient.asUserWithCredentials(
       'hayden.zieme12@hotmail.com',
-      'test'
+      'test',
     );
 
     await createSettledOrder(shopClient, 1, true, [
@@ -1074,26 +1147,29 @@ describe('Auto-creation on OrderPlacedEvent', () => {
     expect(events[0].wallets[2].code).toMatch(/^8pZ2nL9qX5mB-[A-Z0-9]{4}$/);
     expect(events[0].wallets[1].code).not.toBe(events[0].wallets[2].code);
 
+    const [{ order, wallets }] = events;
     const history = await server.app
       .get(HistoryService)
-      .getHistoryForOrder(ctx, 10, false, {});
-    expect(history.totalItems).toBeGreaterThanOrEqual(3);
-
-    expect(history.items[history.items.length - 3].data.note).toBe(
-      `Gift card wallet ${events[0].wallets[0].code} created with balance ${
-        events[0].wallets[0].balance / 100
-      } for product with id 2`
-    );
-    expect(history.items[history.items.length - 2].data.note).toBe(
-      `Gift card wallet ${events[0].wallets[1].code} created with balance ${
-        events[0].wallets[1].balance / 100
-      } for product with id 2`
-    );
-    expect(history.items[history.items.length - 1].data.note).toBe(
-      `Gift card wallet ${events[0].wallets[2].code} created with balance ${
-        events[0].wallets[2].balance / 100
-      } for product with id 2`
-    );
+      .getHistoryForOrder(ctx, order.id, false, {});
+    const repo = server.app
+      .get(TransactionalConnection)
+      .getRepository(ctx, WalletEntity);
+    for (const wallet of wallets) {
+      const stored = await repo.findOneByOrFail({ id: wallet.id });
+      expect(stored).toMatchObject({
+        legacyCode: null,
+        hashedCode: createHash('sha256')
+          .update(wallet.code ?? '')
+          .digest('hex'),
+        createdForOrder: order.code,
+        balance: 100,
+      });
+      expect(JSON.stringify(stored)).not.toContain(wallet.code);
+      expect(JSON.stringify(history.items)).not.toContain(wallet.code);
+      expect(history.items.map((item) => item.data.note)).toContain(
+        `Gift card wallet #${wallet.id} created with balance 1 for product with id 2`,
+      );
+    }
   });
 
   it('Should not create a Wallet for a non Gift Card Product', async () => {
@@ -1106,7 +1182,7 @@ describe('Auto-creation on OrderPlacedEvent', () => {
 
     await shopClient.asUserWithCredentials(
       'hayden.zieme12@hotmail.com',
-      'test'
+      'test',
     );
 
     await createSettledOrder(shopClient, 1, true, [
@@ -1122,44 +1198,37 @@ describe('Auto-creation on OrderPlacedEvent', () => {
     expect(capturedEvents.length).toBe(0);
   });
 
-  it('Should save giftCardCodes to the order line custom fields', async () => {
+  it('Does not save gift card codes on new order lines', async () => {
     const eventBus = server.app.get(EventBus);
     const eventsPromise = firstValueFrom(
-      eventBus.ofType(GiftCardsCreatedEvent).pipe(take(1), toArray())
+      eventBus.ofType(GiftCardsCreatedEvent).pipe(take(1), toArray()),
     );
 
     await shopClient.asUserWithCredentials(
       'hayden.zieme12@hotmail.com',
-      'test'
+      'test',
     );
 
-    const order = await createSettledOrder(shopClient, 1, true, [
+    await createSettledOrder(shopClient, 1, true, [
       {
         id: 'T_5',
         quantity: 2,
       },
     ]);
 
-    const events = await eventsPromise;
-    expect(events).toHaveLength(1);
-    expect(events[0].wallets).toHaveLength(2);
-
-    const orderLineRepo = server.app
+    const [{ order, wallets }] = await eventsPromise;
+    const stored = await server.app
       .get(TransactionalConnection)
-      .getRepository(ctx, OrderLine);
-    const lines = await orderLineRepo.find();
-
-    const giftCardLine = lines.find(
-      (l) => l.customFields?.giftCardCodes?.length === 2
-    );
-    expect(giftCardLine).toBeDefined();
-    expect(giftCardLine!.customFields.giftCardCodes).toHaveLength(2);
-    expect(giftCardLine!.customFields.giftCardCodes![0]).toMatch(
-      /^8pZ2nL9qX5mB/
-    );
+      .getRepository(ctx, Order)
+      .findOneOrFail({ where: { id: order.id }, relations: ['lines'] });
+    expect(stored.lines).toHaveLength(1);
+    expect(stored.lines[0].customFields.giftCardCodes ?? []).toEqual([]);
+    for (const wallet of wallets) {
+      expect(JSON.stringify(stored.lines)).not.toContain(wallet.code);
+    }
   });
 
-  it('Should allow a different customer to pay with an auto-created gift card', async () => {
+  it('Requires a gift card code to redeem an auto-created gift card at guest checkout', async () => {
     shopClient.setChannelToken(E2E_DEFAULT_CHANNEL_TOKEN);
     adminClient.setChannelToken(E2E_DEFAULT_CHANNEL_TOKEN);
     const eventBus = server.app.get(EventBus);
@@ -1167,14 +1236,14 @@ describe('Auto-creation on OrderPlacedEvent', () => {
       eventBus.ofType(GiftCardsCreatedEvent).pipe(
         filter((event) => event.wallets.length > 0),
         take(1),
-        toArray()
-      )
+        toArray(),
+      ),
     );
 
     // Customer 1 purchases a gift card product
     await shopClient.asUserWithCredentials(
       'hayden.zieme12@hotmail.com',
-      'test'
+      'test',
     );
     await createSettledOrder(shopClient, 1, true, [
       {
@@ -1189,31 +1258,17 @@ describe('Auto-creation on OrderPlacedEvent', () => {
     expect(giftCardWallet.code).toMatch(/^8pZ2nL9qX5mB/);
     expect(giftCardWallet.balance).toBe(100);
 
-    // A different (anonymous) customer uses the gift card to pay for a different order
     await shopClient.asAnonymousUser();
     const order = await addItem(shopClient, 'T_1', 1);
     const { setCustomerForOrder } = await shopClient.query(
-      gql`
-        mutation SetCustomerForOrder($input: CreateCustomerInput!) {
-          setCustomerForOrder(input: $input) {
-            ... on Order {
-              id
-              state
-            }
-            ... on ErrorResult {
-              errorCode
-              message
-            }
-          }
-        }
-      `,
+      SET_GIFT_CARD_ORDER_CUSTOMER,
       {
         input: {
           emailAddress: 'giftcard-receiver@example.com',
           firstName: 'Gift',
           lastName: 'Receiver',
         },
-      }
+      },
     );
     expect(setCustomerForOrder?.errorCode).toBeUndefined();
 
@@ -1232,8 +1287,33 @@ describe('Auto-creation on OrderPlacedEvent', () => {
 
     const { wallet: walletBefore } = await adminClient.query(
       GET_WALLET_WITH_ADJUSTMENTS,
-      { id: giftCardWallet.id }
+      { id: giftCardWallet.id },
     );
+
+    const { addPaymentToOrder: declined } = await shopClient.query(
+      AddPaymentToOrder,
+      {
+        input: {
+          method: 'store-credit',
+          metadata: { walletId: giftCardWallet.id, amount: 50 },
+        },
+      },
+    );
+    expect(declined.errorCode).toBe('PAYMENT_DECLINED_ERROR');
+    const { wallet: walletAfterDecline } = await adminClient.query(
+      GET_WALLET_WITH_ADJUSTMENTS,
+      { id: giftCardWallet.id },
+    );
+    expect(walletAfterDecline.balance).toBe(walletBefore.balance);
+    expect(walletAfterDecline.adjustments.totalItems).toBe(
+      walletBefore.adjustments.totalItems,
+    );
+
+    const { walletByCode } = await shopClient.query(GET_WALLET_BY_CODE, {
+      code: giftCardWallet.code,
+    });
+    expect(walletByCode.id).toBe(walletBefore.id);
+    expect(walletByCode.code).toBeNull();
 
     const { addPaymentToOrder } = await shopClient.query(AddPaymentToOrder, {
       input: {
@@ -1248,9 +1328,13 @@ describe('Auto-creation on OrderPlacedEvent', () => {
 
     const { wallet: walletAfter } = await adminClient.query(
       GET_WALLET_WITH_ADJUSTMENTS,
-      { id: giftCardWallet.id }
+      { id: giftCardWallet.id },
     );
     expect(walletAfter.balance).toBe(walletBefore.balance - 50);
+    const payments = await getPersistedPayments(paidOrder.id);
+    const settled = payments.find((payment) => payment.state === 'Settled');
+    expect(settled?.metadata).toEqual({ walletId: giftCardWallet.id });
+    expect(JSON.stringify(payments)).not.toContain(giftCardWallet.code);
   });
 
   it("Should fail to pay with another Customer's wallet", async () => {
@@ -1278,7 +1362,7 @@ describe('Auto-creation on OrderPlacedEvent', () => {
 
     await shopClient.asUserWithCredentials(
       'hayden.zieme12@hotmail.com',
-      'test'
+      'test',
     );
     const order = await addItem(shopClient, 'T_1', 1);
     const transitionRes = await proceedToArrangingPayment(shopClient, 1, {
@@ -1297,7 +1381,10 @@ describe('Auto-creation on OrderPlacedEvent', () => {
     const { addPaymentToOrder } = await shopClient.query(AddPaymentToOrder, {
       input: {
         method: 'store-credit',
-        metadata: { walletId: wallet.id, amount: 100_000 },
+        metadata: {
+          walletId: String(wallet.id).replace('T_', ''),
+          amount: 100_000,
+        },
       },
     });
 
@@ -1320,12 +1407,12 @@ describe('Refunding Order using gift card wallet', () => {
       eventBus.ofType(GiftCardsCreatedEvent).pipe(
         filter((event) => event.wallets.length > 0),
         take(1),
-        toArray()
-      )
+        toArray(),
+      ),
     );
     await shopClient.asUserWithCredentials(
       'hayden.zieme12@hotmail.com',
-      'test'
+      'test',
     );
 
     await createSettledOrder(shopClient, 1, true, [
@@ -1347,7 +1434,7 @@ describe('Refunding Order using gift card wallet', () => {
     shopClient.setChannelToken(E2E_DEFAULT_CHANNEL_TOKEN);
     await shopClient.asUserWithCredentials(
       'hayden.zieme12@hotmail.com',
-      'test'
+      'test',
     );
     let activeOrder = await getActiveOrder(shopClient);
     while (activeOrder) {
@@ -1358,11 +1445,13 @@ describe('Refunding Order using gift card wallet', () => {
     }
     await shopClient.asUserWithCredentials(
       'hayden.zieme12@hotmail.com',
-      'test'
+      'test',
     );
     const order = await createSettledOrder(shopClient, 1);
     orderToRefund = order;
-    paymentToRefund = order.payments?.[0]!;
+    const payment = order.payments?.[0];
+    if (!payment) throw new Error('Order payment not found');
+    paymentToRefund = payment;
     expect(order.id).toBeDefined();
     expect(order.state).toBe('PaymentSettled');
     expect(order.payments?.length).toBe(1);
@@ -1383,9 +1472,9 @@ describe('Refunding Order using gift card wallet', () => {
           reason: 'Product Damaged',
           walletId: walletWithEuroCurrency.id,
         },
-      })
+      }),
     ).rejects.toThrow(
-      "Wallet currency 'EUR' does not match order currency 'USD'. Can not refund payment to this wallet."
+      "Wallet currency 'EUR' does not match order currency 'USD'. Can not refund payment to this wallet.",
     );
   });
 
@@ -1401,16 +1490,16 @@ describe('Refunding Order using gift card wallet', () => {
           reason: 'Product Damaged',
           walletId: refundWallet.id,
         },
-      })
+      }),
     ).rejects.toThrow(
-      'Refund amount 492239 is greater than payment amount 492140'
+      'Refund amount 492239 is greater than payment amount 492140',
     );
   });
 
   it('Should refund payment to gift card wallet', async () => {
     const { wallet: walletBefore } = await adminClient.query(
       GET_WALLET_WITH_ADJUSTMENTS,
-      { id: refundWallet.id }
+      { id: refundWallet.id },
     );
     expect(walletBefore.balance).toBe(100);
     const { refundPaymentToStoreCredit: adjustment } = await adminClient.query<
@@ -1427,17 +1516,17 @@ describe('Refunding Order using gift card wallet', () => {
     expect(adjustment.id).toBeDefined();
     expect(adjustment.amount).toBe(492140);
     expect(adjustment.description).toBe(
-      `Refund for order ${orderToRefund.code}: Product Damaged`
+      `Refund for order ${orderToRefund.code}: Product Damaged`,
     );
     const { wallet: walletAfter } = await adminClient.query(
       GET_WALLET_WITH_ADJUSTMENTS,
-      { id: refundWallet.id }
+      { id: refundWallet.id },
     );
     expect(walletAfter.balance).toBe(492140 + walletBefore.balance);
     expect(walletAfter.adjustments.items.length).toBe(2);
     expect(walletAfter.adjustments.items[1].amount).toBe(492140);
     expect(walletAfter.adjustments.items[1].description).toContain(
-      `Refund for order ${orderToRefund.code}: Product Damaged`
+      `Refund for order ${orderToRefund.code}: Product Damaged`,
     );
   });
 
@@ -1468,7 +1557,7 @@ describe('Refunding Order using gift card wallet', () => {
           }
         }
       `,
-      { id: orderToRefund.id }
+      { id: orderToRefund.id },
     );
     const payment = order.payments.find((p) => p.id === paymentToRefund.id);
     const refund = payment?.refunds?.[0];
@@ -1485,7 +1574,7 @@ describe('Refunding Order using gift card wallet', () => {
       transactionId: `Refunded to wallet '${refundWallet.name}' (${refundWallet.id})`,
     });
     expect(order.history.items[order.history.items.length - 1].data.note).toBe(
-      `Refunded 492140 for order ${orderToRefund.code}: Product Damaged`
+      `Refunded 492140 for order ${orderToRefund.code}: Product Damaged`,
     );
   });
 
@@ -1521,7 +1610,7 @@ describe('Refunding Order using gift card wallet', () => {
           shipping: 0,
           adjustment: 0,
         },
-      }
+      },
     );
     expect(result.refundOrder).toMatchObject({
       errorCode: 'REFUND_AMOUNT_ERROR',
@@ -1569,7 +1658,7 @@ describe('Gift Card Wallet Channel awareness', () => {
             stockOnHand: 100,
           },
         ],
-      }
+      },
     );
 
     expect(createProductVariants.length).toBe(1);
@@ -1608,13 +1697,13 @@ describe('Gift Card Wallet Channel awareness', () => {
 
     // create wallets in channels and adjust balance
     walletForChannel5 = await createGiftCardWalletForChannel(
-      'channel-5-for-gift-code'
+      'channel-5-for-gift-code',
     );
     walletForChannel6 = await createGiftCardWalletForChannel(
-      'channel-6-for-gift-code'
+      'channel-6-for-gift-code',
     );
     walletForChannel7 = await createGiftCardWalletForChannel(
-      'channel-7-for-gift-code'
+      'channel-7-for-gift-code',
     );
 
     // Create active orders for both channels, otherwise an NO_ACTIVE_ORDER_ERROR will be thrown.
@@ -1639,18 +1728,12 @@ describe('Gift Card Wallet Channel awareness', () => {
         input: {
           method: 'store-credit',
           metadata: {
-            walletId: String(walletForChannel6.id).replace('T_', ''),
-          }, // wallet from channel 6, while we are in channel 6
+            giftCardCode: walletForChannel6.code,
+          },
         },
-      }
+      },
     );
     expect(err?.errorCode).toBe('PAYMENT_DECLINED_ERROR');
-    expect(err?.paymentErrorMessage).toBe(
-      `Wallet with id ${String(walletForChannel6.id).replace(
-        'T_',
-        ''
-      )} is not assigned to the current channel`
-    );
   });
 
   it('Should be allowed to pay with wallet from matching channel', async () => {
@@ -1659,15 +1742,15 @@ describe('Gift Card Wallet Channel awareness', () => {
       input: {
         method: 'store-credit',
         metadata: {
-          walletId: String(walletForChannel5.id).replace('T_', ''),
-        }, // wallet from channel 5, while we are in channel 5
+          giftCardCode: walletForChannel5.code,
+        },
       },
     });
     expect(addPaymentToOrder?.errorCode).toBeUndefined();
     adminClient.setChannelToken('channel-5-for-gift-code');
     const { wallet: walletAfter } = await adminClient.query(
       GET_WALLET_WITH_ADJUSTMENTS,
-      { id: String(walletForChannel5.id).replace('T_', '') }
+      { id: String(walletForChannel5.id).replace('T_', '') },
     );
     expect(walletAfter.balance).toBeLessThan(1000000);
   });
@@ -1681,17 +1764,383 @@ describe('Gift Card Wallet Channel awareness', () => {
           method: 'store-credit',
           metadata: { walletId: walletForChannel6.id }, // wallet from channel 6, while we are in channel 7
         },
-      }
+      },
     );
     expect(err?.errorCode).toBe('PAYMENT_DECLINED_ERROR');
   });
 });
 
+it('Does not expose wallet lookup by ID on the Shop API', async () => {
+  await expect(
+    shopClient.query(GET_SHOP_WALLET_BY_ID, { id: 1 }),
+  ).rejects.toThrow('Cannot query field "wallet" on type "Query"');
+});
+
+describe('Gift card storage compatibility', () => {
+  beforeAll(() => {
+    adminClient.setChannelToken(E2E_DEFAULT_CHANNEL_TOKEN);
+    shopClient.setChannelToken(E2E_DEFAULT_CHANNEL_TOKEN);
+  });
+
+  it('Redeems and refunds a legacy gift card without rewriting the code or storing it in payment data', async () => {
+    const code = 'legacy-Mh7f824z5P';
+    const repo = server.app
+      .get(TransactionalConnection)
+      .getRepository(ctx, WalletEntity);
+    const legacy = await repo.save(
+      repo.create({
+        name: 'Previously issued card',
+        legacyCode: code,
+        balance: 200_000,
+        currencyCode: 'USD',
+        channels: [ctx.channel],
+      }),
+    );
+    const { walletByCode } = await adminClient.query(GET_WALLET_BY_CODE, {
+      code,
+    });
+    expect(walletByCode.code).toBe(code);
+
+    await createGuestGiftCardOrder('legacy-gift-card@example.com', 'T_1');
+    await proceedToArrangingPayment(shopClient, 1, {
+      input: {
+        fullName: 'Gift Recipient',
+        streetLine1: 'Test Street',
+        city: 'Leeuwarden',
+        postalCode: '8923CP',
+        countryCode: 'NL',
+      },
+    });
+    expect(await getActiveOrder(shopClient)).toMatchObject({
+      state: 'ArrangingPayment',
+    });
+    const { addPaymentToOrder } = await shopClient.query(
+      ADD_GIFT_CARD_PAYMENT,
+      {
+        metadata: { giftCardCode: code },
+      },
+    );
+    expect(addPaymentToOrder.state).toBe('PaymentSettled');
+    const [payment] = await getPersistedPayments(addPaymentToOrder.id);
+    expect(payment.metadata).toEqual({ walletId: legacy.id });
+    const charged = await repo.findOneByOrFail({ id: legacy.id });
+    expect(charged.balance).toBe(200_000 - payment.amount);
+    expect(charged.legacyCode).toBe(code);
+    expect(charged.hashedCode).toBeNull();
+
+    const { refundOrder } = await adminClient.query(REFUND_GIFT_CARD_PAYMENT, {
+      input: {
+        paymentId: addPaymentToOrder.payments[0].id,
+        amount: 500,
+        shipping: 0,
+        adjustment: 0,
+      },
+    });
+    expect(refundOrder).toMatchObject({ state: 'Settled', total: 500 });
+    const refunded = await repo.findOneByOrFail({ id: legacy.id });
+    expect(refunded.balance).toBe(charged.balance + 500);
+  });
+
+  it('Rejects duplicate codes in both storage formats without echoing the code', async () => {
+    const legacyCode = 'legacy-X4Kcd86q';
+    const newCode = 'new-V88PvxU2';
+    const repo = server.app
+      .get(TransactionalConnection)
+      .getRepository(ctx, WalletEntity);
+    await repo.save(
+      repo.create({
+        name: 'Legacy duplicate fixture',
+        legacyCode,
+        balance: 0,
+        currencyCode: 'USD',
+        channels: [ctx.channel],
+      }),
+    );
+    await adminClient.query(CREATE_WALLET, {
+      input: { name: 'New card', code: newCode },
+    });
+
+    const walletService = server.app.get(WalletService);
+    for (const code of [legacyCode, newCode]) {
+      await expect(
+        adminClient.query(CREATE_WALLET, { input: { name: code, code } }),
+      ).rejects.toHaveProperty('message', 'Gift card code already exists');
+      expect(await walletService.getUniqueCode(ctx, code)).toMatch(
+        new RegExp(`^${code}-[A-Z0-9]{4}$`),
+      );
+    }
+  });
+
+  it('Rejects an order reference or note containing the issued code without echoing it', async () => {
+    const code = 'manual-code-3Vb89fY';
+    for (const field of ['createdForOrder', 'note']) {
+      await expect(
+        adminClient.query(CREATE_WALLET, {
+          input: { name: 'Manual gift', code, [field]: `Copied ${code}` },
+        }),
+      ).rejects.toHaveProperty(
+        'message',
+        'The order reference and note must not contain the gift card code',
+      );
+    }
+    const { walletByCode } = await adminClient.query(GET_WALLET_BY_CODE, {
+      code,
+    });
+    expect(walletByCode).toBeNull();
+  });
+
+  it('Finds legacy cards by their saved name without displaying that name if it contains the code', async () => {
+    const code = 'legacy-label-eC3p7Se';
+    const name = `Legacy gift ${code}`;
+    const repo = server.app
+      .get(TransactionalConnection)
+      .getRepository(ctx, WalletEntity);
+    await repo.save(
+      repo.create({
+        name,
+        legacyCode: code,
+        balance: 100,
+        currencyCode: 'USD',
+        channels: [ctx.channel],
+      }),
+    );
+
+    const { giftCardWallets } = await adminClient.query(SEARCH_GIFT_CARDS, {
+      term: name,
+    });
+    expect(giftCardWallets.items).toMatchObject([{ name: 'Gift card' }]);
+  });
+
+  it('Finds original and replacement cards by order reference and shows the internal note', async () => {
+    await createGuestGiftCardOrder('original-gift-card@example.com', 'T_5');
+    const event = firstValueFrom(
+      server.app.get(EventBus).ofType(GiftCardsCreatedEvent),
+    );
+    await createSettledOrder(shopClient, 1, false, []);
+    const {
+      order,
+      wallets: [original],
+    } = await event;
+    const { walletByCode } = await adminClient.query(GET_WALLET_BY_CODE, {
+      code: original.code,
+    });
+    const { createWallet: replacement } = await adminClient.query(
+      CREATE_WALLET,
+      {
+        input: {
+          name: 'Replacement',
+          code: 'replacement-94y3zDa',
+          createdForOrder: order.code,
+          note: `Replaces wallet #${walletByCode.id}`,
+        },
+      },
+    );
+    const { giftCardWallets } = await adminClient.query(SEARCH_GIFT_CARDS, {
+      term: order.code,
+    });
+    expect(giftCardWallets.totalItems).toBe(2);
+    expect(giftCardWallets.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: walletByCode.id,
+          name: 'Gift card',
+          code: null,
+          createdForOrder: order.code,
+          note: null,
+        }),
+        expect.objectContaining({
+          id: replacement.id,
+          name: 'Replacement',
+          code: null,
+          createdForOrder: order.code,
+          note: `Replaces wallet #${walletByCode.id}`,
+        }),
+      ]),
+    );
+    const byName = await adminClient.query(SEARCH_GIFT_CARDS, {
+      term: 'Replacement',
+    });
+    expect(byName.giftCardWallets.items).toMatchObject([
+      { id: replacement.id, name: 'Replacement' },
+    ]);
+    const { wallet } = await adminClient.query(GET_GIFT_CARD_DETAILS, {
+      id: replacement.id,
+    });
+    expect(wallet).toEqual({
+      id: replacement.id,
+      code: null,
+      createdForOrder: order.code,
+      note: `Replaces wallet #${walletByCode.id}`,
+    });
+  });
+
+  it('Delivers the funded gift cards when one card on the same line cannot be funded', async () => {
+    await shopClient.asAnonymousUser();
+    const activeOrder = await addItem(shopClient, 'T_5', 3);
+    await shopClient.query(SET_GIFT_CARD_ORDER_CUSTOMER, {
+      input: {
+        emailAddress: 'partial-gift-card@example.com',
+        firstName: 'Gift',
+        lastName: 'Recipient',
+      },
+    });
+    let issued = 0;
+    giftCardForTest = () => ({
+      cardCode: `partial-card-code-${++issued}`,
+      price: issued === 2 ? MAGIC_NUMBER : 100,
+    });
+    try {
+      const event = firstValueFrom(
+        server.app
+          .get(EventBus)
+          .ofType(GiftCardsCreatedEvent)
+          .pipe(
+            filter(({ order }) => order.code === activeOrder.code),
+            timeout({ first: 3000 }),
+          ),
+      );
+      const [{ order, wallets }] = await Promise.all([
+        event,
+        createSettledOrder(shopClient, 1, false, []),
+      ]);
+      expect(wallets.map(({ code }) => code)).toEqual([
+        'partial-card-code-1',
+        'partial-card-code-3',
+      ]);
+      const { giftCardWallets } = await adminClient.query(SEARCH_GIFT_CARDS, {
+        term: order.code,
+      });
+      expect(giftCardWallets.items).toMatchObject([
+        { balance: 100 },
+        { balance: 100 },
+      ]);
+    } finally {
+      giftCardForTest = undefined;
+    }
+  });
+
+  it('Keeps the hash out of both APIs and the order reference and note out of the Shop API', async () => {
+    type WalletSchema = {
+      wallet: { fields: { name: string }[] };
+      filter: { inputFields: { name: string }[] };
+    };
+    const adminSchema =
+      await adminClient.query<WalletSchema>(GET_WALLET_SCHEMA);
+    const shopSchema = await shopClient.query<WalletSchema>(GET_WALLET_SCHEMA);
+    expect(adminSchema.wallet.fields).not.toContainEqual({
+      name: 'hashedCode',
+    });
+    for (const name of ['hashedCode', 'createdForOrder', 'note']) {
+      expect(shopSchema.wallet.fields).not.toContainEqual({ name });
+      expect(shopSchema.filter.inputFields).not.toContainEqual({ name });
+    }
+  });
+});
+
+const GET_SHOP_WALLET_BY_ID = gql`
+  query GetShopWalletById($id: ID!) {
+    wallet(id: $id) {
+      id
+      name
+      code
+      balance
+      adjustments {
+        items {
+          amount
+          description
+        }
+      }
+    }
+  }
+`;
+
+const GET_GIFT_CARD_DETAILS = gql`
+  query GetGiftCardDetails($id: ID!) {
+    wallet(id: $id) {
+      id
+      code
+      createdForOrder
+      note
+    }
+  }
+`;
+
+const SET_GIFT_CARD_ORDER_CUSTOMER = gql`
+  mutation SetCustomerForOrder($input: CreateCustomerInput!) {
+    setCustomerForOrder(input: $input) {
+      ... on Order { id }
+      ... on ErrorResult { errorCode message }
+    }
+  }
+`;
+
+const ADD_GIFT_CARD_PAYMENT = gql`
+  mutation AddGiftCardPayment($metadata: JSON!) {
+    addPaymentToOrder(input: { method: "store-credit", metadata: $metadata }) {
+      ... on Order {
+        id
+        state
+        payments { id }
+      }
+      ... on PaymentDeclinedError {
+        errorCode
+        paymentErrorMessage
+      }
+    }
+  }
+`;
+
+const REFUND_GIFT_CARD_PAYMENT = gql`
+  mutation RefundGiftCardPayment($input: RefundOrderInput!) {
+    refundOrder(input: $input) {
+      ... on Refund { state total metadata }
+      ... on ErrorResult { errorCode message }
+    }
+  }
+`;
+
+const SEARCH_GIFT_CARDS = gql`
+  query SearchGiftCards($term: String!) {
+    giftCardWallets(options: { filter: { _or: [{name: {contains: $term}}, {createdForOrder: {contains: $term}}] } }) {
+      items { id name code createdForOrder note balance }
+      totalItems
+    }
+  }
+`;
+
+const GET_WALLET_SCHEMA = gql`
+  query GetWalletSchema {
+    wallet: __type(name: "Wallet") { fields { name } }
+    filter: __type(name: "WalletListFilter") { inputFields { name } }
+  }
+`;
+
+async function createGuestGiftCardOrder(emailAddress: string, variantId: ID) {
+  await shopClient.asAnonymousUser();
+  await addItem(shopClient, variantId, 1);
+  const { setCustomerForOrder } = await shopClient.query(
+    SET_GIFT_CARD_ORDER_CUSTOMER,
+    {
+      input: { emailAddress, firstName: 'Gift', lastName: 'Recipient' },
+    },
+  );
+  expect(setCustomerForOrder.id).toBeDefined();
+}
+
+function getPersistedPayments(orderId: ID): Promise<Payment[]> {
+  return server.app
+    .get(TransactionalConnection)
+    .getRepository(ctx, Payment)
+    .findBy({
+      order: { id: String(orderId).replace('T_', '') },
+    });
+}
+
 /**
  * Creates a wallet for a given channel and adjusts the balance to 1000000.
  */
 async function createWalletForChannel(
-  setChannelToken: string
+  setChannelToken: string,
 ): Promise<Wallet> {
   adminClient.setChannelToken(setChannelToken);
   const { createWallet: wallet } = await adminClient.query<
@@ -1717,15 +2166,15 @@ async function createWalletForChannel(
 }
 
 async function createGiftCardWalletForChannel(
-  setChannelToken: string
+  setChannelToken: string,
 ): Promise<Wallet> {
   const eventBus = server.app.get(EventBus);
   const eventsPromise = firstValueFrom(
     eventBus.ofType(GiftCardsCreatedEvent).pipe(
       filter((event) => event.wallets.length > 0),
       take(1),
-      toArray()
-    )
+      toArray(),
+    ),
   );
 
   shopClient.setChannelToken(setChannelToken);

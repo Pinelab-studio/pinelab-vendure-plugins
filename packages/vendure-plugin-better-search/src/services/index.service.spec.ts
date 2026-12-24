@@ -1,31 +1,31 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { ModuleRef } from '@nestjs/core';
 import {
   Channel,
-  CurrencyCode,
   ConfigService,
+  CurrencyCode,
+  EventBus,
   ImportParser,
   Injector,
+  JobQueueService,
   LanguageCode,
   Logger,
   Product,
-  ProductVariant,
-  EventBus,
-  JobQueueService,
   ProductService,
+  ProductVariant,
   RequestContext,
   TransactionalConnection,
 } from '@vendure/core';
-import { ModuleRef } from '@nestjs/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { IndexService, defaultMapSearchDocuments } from './index.service';
+import { MinisearchEngine } from '../config/minisearch-engine';
 import {
   BetterSearchDocument,
   IndexJobData,
   SearchDocumentMapper,
 } from '../types';
+import { defaultMapSearchDocuments, IndexService } from './index.service';
 import { SearchService } from './search.service';
-import { MinisearchEngine } from '../config/minisearch-engine';
 
 const injector = {
   get: () => ({ assetOptions: { assetStorageStrategy: {} } }),
@@ -35,7 +35,7 @@ const injector = {
 async function mappedIndex(
   engine: MinisearchEngine,
   ctx: RequestContext,
-  variants: ProductVariant[]
+  variants: ProductVariant[],
 ) {
   const mapped = defaultMapSearchDocuments(ctx, variants, injector);
   return engine.createIndex(ctx, mapped.documents, mapped.indexedFields);
@@ -81,7 +81,7 @@ const createMockRepository = (overrides?: {
     save: vi
       .fn()
       .mockImplementation((entity) =>
-        Promise.resolve({ ...entity, updatedAt: new Date() })
+        Promise.resolve({ ...entity, updatedAt: new Date() }),
       ),
     ...overrides,
   };
@@ -128,7 +128,7 @@ describe('IndexService', () => {
         ({
           ofType: vi.fn().mockReturnValue({ subscribe: vi.fn() }),
         } as unknown as EventBus),
-      injector as unknown as ModuleRef
+      injector as unknown as ModuleRef,
     );
   }
 
@@ -172,11 +172,11 @@ describe('IndexService', () => {
         for (const [ctx] of reindex.mock.calls) {
           const workerCtx = RequestContext.deserialize(ctx.serialize());
           expect(workerCtx.channel.defaultTaxZone).toMatchObject(
-            defaultTaxZone
+            defaultTaxZone,
           );
           expect(workerCtx.languageCode).toBe(ctx.languageCode);
         }
-      }
+      },
     );
   });
 
@@ -201,11 +201,11 @@ describe('IndexService', () => {
         const mapped = defaultMapSearchDocuments(
           mockRequestContext,
           [variant],
-          assetInjector
+          assetInjector,
         );
         expect(mapped.documents[0].productAssetPreview).toBe(preview);
         expect(toAbsoluteUrl).not.toHaveBeenCalled();
-      }
+      },
     );
   });
   describe('indexed description text', () => {
@@ -257,7 +257,7 @@ describe('IndexService', () => {
           description: expected,
         });
         expect(variant.product.translations[0].description).toBe(description);
-      }
+      },
     );
 
     it('returns independent stored documents for unscored filtering', async () => {
@@ -274,7 +274,7 @@ describe('IndexService', () => {
       const engine = new MinisearchEngine();
       const index = await mappedIndex(engine, ctx, [
         textVariant(
-          '<section data-markupattribute="markupvalue">Orchard</section><p>Harvest</p>'
+          '<section data-markupattribute="markupvalue">Orchard</section><p>Harvest</p>',
         ),
       ]);
       expect(await engine.search(ctx, index, 'orchard')).toHaveLength(1);
@@ -288,11 +288,11 @@ describe('IndexService', () => {
         defaultMapSearchDocuments(
           ctx,
           [textVariant('<p>Updated orchard</p>')],
-          injector
-        ).documents
+          injector,
+        ).documents,
       );
       expect((await engine.search(ctx, index, 'updated'))[0].description).toBe(
-        'Updated orchard'
+        'Updated orchard',
       );
     });
 
@@ -335,7 +335,7 @@ describe('IndexService', () => {
       const mapped = defaultMapSearchDocuments(
         ctx,
         [customVariant()],
-        injector
+        injector,
       );
       const document = {
         ...mapped.documents[0],
@@ -345,7 +345,7 @@ describe('IndexService', () => {
       const reloaded = engine.deserializeIndex(engine.serializeIndex(index));
       expect(await engine.getDocuments(reloaded, 0, 10)).toEqual([document]);
       expect(await engine.search(ctx, reloaded, 'orchardharvest')).toHaveLength(
-        0
+        0,
       );
       expect(await engine.search(ctx, reloaded, 'catal')).toHaveLength(0);
       const updated = {
@@ -383,12 +383,12 @@ describe('IndexService', () => {
         expect.objectContaining({
           indexedFields: ['productName', 'slug', 'description'],
         }),
-        expect.any(Injector)
+        expect.any(Injector),
       );
       const index = await engine.createIndex(
         ctx,
         mapped.documents,
-        mapped.indexedFields
+        mapped.indexedFields,
       );
       expect((await engine.getDocuments(index, 0, 10))[0].description).toBe('');
       expect(await engine.search(ctx, index, 'orchardharvest')).toHaveLength(0);
@@ -414,7 +414,7 @@ describe('IndexService', () => {
           { ...customVariant(), id: 'other' } as ProductVariant,
         ]);
         expect(result.documents).toHaveLength(count);
-      }
+      },
     );
 
     it.each(['id', 'productId', 'duplicate'])(
@@ -432,9 +432,9 @@ describe('IndexService', () => {
           service['mapDocuments'](ctx, [
             customVariant(),
             { ...customVariant(), id: 'other' } as ProductVariant,
-          ])
+          ]),
         ).rejects.toThrow('indexAdditionalFields');
-      }
+      },
     );
   });
 
@@ -512,7 +512,7 @@ describe('IndexService', () => {
             priceWithTax: 2100,
           }),
         ],
-        ['productName', 'slug', 'description']
+        ['productName', 'slug', 'description'],
       );
     });
 
@@ -553,16 +553,16 @@ describe('IndexService', () => {
       await service.buildIndex(ctx);
       expect(applyChannelPriceAndTax).toHaveBeenCalledTimes(2);
       expect(applyChannelPriceAndTax.mock.calls[0][1].channelId).toBe(
-        ctx.channelId
+        ctx.channelId,
       );
       expect(applyChannelPriceAndTax.mock.calls[0][1].currencyCode).toBe(
-        ctx.currencyCode
+        ctx.currencyCode,
       );
       expect(findAll.mock.calls[0][2]).toEqual(
         expect.arrayContaining([
           'variants.productVariantPrices',
           'variants.taxCategory',
-        ])
+        ]),
       );
       expect(mockSearchEngine.createIndex).toHaveBeenLastCalledWith(
         expect.any(RequestContext),
@@ -578,7 +578,7 @@ describe('IndexService', () => {
             productId: 'p',
           }),
         ],
-        ['productName', 'slug', 'description']
+        ['productName', 'slug', 'description'],
       );
       product.translations = [
         {
@@ -594,17 +594,17 @@ describe('IndexService', () => {
         mockSearchEngine.createIndex.mock.calls
           .at(-1)![1]
           .map((d: object) => ({ ...d, productName: 'Nike', slug: 'nike' })),
-        ['productName', 'slug', 'description']
+        ['productName', 'slug', 'description'],
       );
       const reloaded = engine.deserializeIndex(engine.serializeIndex(index));
       const results = await engine.search(ctx, reloaded, 'nike');
       expect(
-        results.map((document) => document.lowestPrice).sort((a, b) => a - b)
+        results.map((document) => document.lowestPrice).sort((a, b) => a - b),
       ).toEqual([0, 1000]);
       expect(
         results
           .map((document) => document.lowestPriceWithTax)
-          .sort((a, b) => a - b)
+          .sort((a, b) => a - b),
       ).toEqual([0, 1200]);
     });
 
@@ -672,13 +672,13 @@ describe('IndexService', () => {
               productAssetId: 'asset',
               productAssetPreview: 'preview-url',
             }),
-          ]
+          ],
         );
         if (path === 'product') {
           expect(productService.findOne).toHaveBeenCalledWith(
             ctx,
             'p',
-            expect.arrayContaining(['featuredAsset'])
+            expect.arrayContaining(['featuredAsset']),
           );
           expect(applyChannelPriceAndTax).toHaveBeenCalledWith(variant, ctx);
           return;
@@ -686,10 +686,10 @@ describe('IndexService', () => {
         expect(findOne).toHaveBeenCalledWith(
           ctx,
           'v',
-          expect.arrayContaining(['product.featuredAsset'])
+          expect.arrayContaining(['product.featuredAsset']),
         );
         expect(applyChannelPriceAndTax).not.toHaveBeenCalled();
-      }
+      },
     );
   });
 
@@ -707,27 +707,27 @@ describe('IndexService', () => {
         logIndexSizes(
           ctx: RequestContext,
           key: string,
-          serialized: string
+          serialized: string,
         ): Promise<void>;
       };
       try {
         await sizes.logIndexSizes(
           mockRequestContext,
           'test-channel-en',
-          'x'.repeat(1_000_000)
+          'x'.repeat(1_000_000),
         );
         expect(log).toHaveBeenLastCalledWith(
           "Index 'test-channel-en' size: 1.00 MB; total across 2 stored indexes: 3.00 MB (serialized)",
-          expect.any(String)
+          expect.any(String),
         );
         await sizes.logIndexSizes(
           mockRequestContext,
           'test-channel-en',
-          'x'.repeat(4_000_000)
+          'x'.repeat(4_000_000),
         );
         expect(log).toHaveBeenLastCalledWith(
           "Index 'test-channel-en' size: 4.00 MB; total across 2 stored indexes: 6.00 MB (serialized)",
-          expect.any(String)
+          expect.any(String),
         );
         expect(find).toHaveBeenCalledTimes(1);
       } finally {
@@ -743,15 +743,15 @@ describe('IndexService', () => {
         customFields: { Product: [], ProductVariant: [] },
       } as unknown as ConfigService);
       const result = await parser.parseProducts(
-        readFileSync(resolve('test/search-products.csv'), 'utf8')
+        readFileSync(resolve('test/search-products.csv'), 'utf8'),
       );
 
       expect(result.errors).toEqual([]);
       expect(result.results).toHaveLength(14);
       expect(
         result.results.every(({ product }) =>
-          product.assetPaths.includes('sample-asset.jpg')
-        )
+          product.assetPaths.includes('sample-asset.jpg'),
+        ),
       ).toBe(true);
     });
   });
@@ -762,7 +762,7 @@ describe('IndexService', () => {
       id: string,
       productId: string,
       price: number,
-      score: number
+      score: number,
     ): BetterSearchDocument {
       return {
         productVariantId: id,
@@ -800,7 +800,7 @@ describe('IndexService', () => {
         {
           searchEngine: mockSearchEngine,
         } as any,
-        { record: vi.fn() } as any
+        { record: vi.fn() } as any,
       );
     }
 
@@ -834,7 +834,7 @@ describe('IndexService', () => {
           'v2',
           'v3',
         ]);
-      }
+      },
     );
 
     it('paginates after grouping and counts all matching products', async () => {
@@ -897,9 +897,9 @@ describe('IndexService', () => {
         expect(mockUpdateDocuments).toHaveBeenLastCalledWith(
           mockRequestContext,
           { removed: true },
-          []
+          [],
         );
-      }
+      },
     );
 
     it('skips deletion fallback languages without an existing index', async () => {
@@ -909,7 +909,7 @@ describe('IndexService', () => {
       await service.debouncedRebuildIndex(
         mockRequestContext,
         { productIds: ['1'], remove: true },
-        true
+        true,
       );
       await vi.advanceTimersByTimeAsync(100);
       expect(enqueue).not.toHaveBeenCalled();
@@ -917,7 +917,7 @@ describe('IndexService', () => {
 
     it('fails partial jobs when the index is missing', async () => {
       await expect(
-        createService().updateIndex(mockRequestContext, removal())
+        createService().updateIndex(mockRequestContext, removal()),
       ).rejects.toThrow('No index found');
     });
 
@@ -955,8 +955,8 @@ describe('IndexService', () => {
           entity === Channel
             ? { find: vi.fn().mockResolvedValue(channels) }
             : entity === Product || entity === ProductVariant
-            ? { findOne }
-            : {}
+              ? { findOne }
+              : {},
         ),
       } as unknown as TransactionalConnection;
       const service = createService({ connection });
@@ -1002,7 +1002,7 @@ describe('IndexService', () => {
       expect(mockUpdateDocuments).toHaveBeenLastCalledWith(
         mockRequestContext,
         { removed: true },
-        []
+        [],
       );
     });
   });
@@ -1140,7 +1140,7 @@ describe('IndexService', () => {
       const service = createService({ connection });
 
       await expect(service.getIndex(mockRequestContext)).rejects.toThrow(
-        "No index found for channel 'test-channel' (en)"
+        "No index found for channel 'test-channel' (en)",
       );
     });
   });
@@ -1181,19 +1181,19 @@ describe('IndexService', () => {
         mockRequestContext,
         { deserialized: true },
         [],
-        ['product-1']
+        ['product-1'],
       );
       expect(mockUpdateDocuments).toHaveBeenCalledWith(
         mockRequestContext,
         { removed: true },
-        []
+        [],
       );
       expect(mockSerialize).toHaveBeenCalledWith({ updated: true });
       expect(publish).toHaveBeenCalledWith(
         expect.objectContaining({
           numberOfProductsIndexed: 1,
           type: 'partial',
-        })
+        }),
       );
     });
   });
@@ -1251,7 +1251,7 @@ describe('IndexService', () => {
       expect(
         triggerSpy.mock.calls
           .map(([batch]) => (batch as any).ctx._languageCode)
-          .sort()
+          .sort(),
       ).toEqual(['de', 'en']);
     });
 

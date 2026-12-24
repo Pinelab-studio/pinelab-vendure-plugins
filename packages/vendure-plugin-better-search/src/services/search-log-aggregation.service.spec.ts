@@ -49,7 +49,7 @@ function fixture(ttl = 60) {
     connection as unknown as TransactionalConnection,
     cache as unknown as CacheService,
     config as ConfigService,
-    { searchLogAggregationCacheTtlSeconds: ttl }
+    { searchLogAggregationCacheTtlSeconds: ttl },
   );
   const ctx = { channelId: 1 } as RequestContext;
   return { service, cache, connection, ctx };
@@ -83,7 +83,7 @@ describe('Search log aggregation', () => {
     const { service, cache, ctx } = fixture();
     for (const take of [-1, 0.5, 101])
       await expect(service.findAll(ctx, { take })).rejects.toThrow(
-        'pagination'
+        'pagination',
       );
     expect(cache.get).not.toHaveBeenCalled();
   });
@@ -91,11 +91,11 @@ describe('Search log aggregation', () => {
   it('validates TTL and supplies its default', () => {
     for (const ttl of [-1, 0.5, Infinity, NaN])
       expect(() =>
-        BetterSearchPlugin.init({ searchLogAggregationCacheTtlSeconds: ttl })
+        BetterSearchPlugin.init({ searchLogAggregationCacheTtlSeconds: ttl }),
       ).toThrow('searchLogAggregationCacheTtlSeconds');
     BetterSearchPlugin.init({});
     expect(BetterSearchPlugin.options.searchLogAggregationCacheTtlSeconds).toBe(
-      60
+      60,
     );
   });
 
@@ -107,7 +107,7 @@ describe('Search log aggregation', () => {
       { _and: [aggregate] },
     ]);
     expect(() => splitAggregateFilter({ _or: [date, aggregate] })).toThrow(
-      'cannot be combined'
+      'cannot be combined',
     );
   });
 });

@@ -4,9 +4,11 @@ import {
   OnApplicationBootstrap,
   OnModuleInit,
 } from '@nestjs/common';
+import { GlobalFlag } from '@vendure/common/lib/generated-types';
 import {
   CacheService,
   EventBus,
+  GlobalSettingsService,
   ID,
   JobQueue,
   JobQueueService,
@@ -31,7 +33,8 @@ type StockMonitoringJobData = {
    * The amount with which the stock was decreased. E.g. 3 means stock was decreased by 3.
    * This decrement already happened by the time this job is created.
    *
-   * Decrement could be caused by adjustments, sales, or allocations.
+   * Decrement could be caused by adjustments or allocations.
+   * Sales don't change saleable stock: they lower stockOnHand and stockAllocated by the same amount.
    */
   saleableStockDecrement: number;
 };
@@ -50,7 +53,8 @@ export class StockMonitoringService
     private readonly variantService: ProductVariantService,
     private readonly cacheService: CacheService,
     private readonly stockLevelService: StockLevelService,
-    private readonly eventBus: EventBus
+    private readonly eventBus: EventBus,
+    private readonly globalSettingsService: GlobalSettingsService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -59,7 +63,7 @@ export class StockMonitoringService
       process: async (job) =>
         await this.handleStockMonitoringJob(
           RequestContext.deserialize(job.data.ctx),
-          job.data
+          job.data,
         ),
     });
   }
@@ -72,18 +76,16 @@ export class StockMonitoringService
         Logger.error(
           `Error deleting cache for stock movement event: ${e}`,
           loggerCtx,
-          asError(e).stack
+          asError(e).stack,
         );
       });
-      // Create jobs for stock movements that decrease saleable stock
+      // Create jobs for stock movements that decrease saleable stock.
+      // Sales (fulfillments) are skipped, because they don't change saleable stock.
       for (const movement of event.stockMovements) {
         let stockDecrement: number | undefined;
         // eslint-disable-next-line @typescript-eslint/no-unsafe-enum-comparison
         if (event.type === 'ALLOCATION') {
           stockDecrement = movement.quantity; // Allocation movements are positive, because they add to allocated stock
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-enum-comparison
-        } else if (event.type === 'SALE') {
-          stockDecrement = Math.abs(movement.quantity); // Sale movements are negative
           // eslint-disable-next-line @typescript-eslint/no-unsafe-enum-comparison
         } else if (event.type === 'ADJUSTMENT' && movement.quantity < 0) {
           stockDecrement = Math.abs(movement.quantity);
@@ -99,7 +101,7 @@ export class StockMonitoringService
               Logger.error(
                 `Error adding stock monitoring job for variant ${movement.productVariant.id}: ${e}`,
                 loggerCtx,
-                asError(e).stack
+                asError(e).stack,
               );
             });
         }
@@ -109,13 +111,17 @@ export class StockMonitoringService
 
   async getVariantsBelowThreshold(
     ctx: RequestContext,
-    limit: number = 10
+    limit: number = 10,
   ): Promise<ProductVariant[]> {
     // See if we have cached the variant ids for this channel and limit
     const cacheKey = this.getCacheKey(ctx);
     let variantIds = await this.cacheService.get<ID[]>(cacheKey);
     if (!variantIds) {
       // No cache hit, so we lookup what variants are below the threshold and cache the ids
+      // Only list variants whose stock Vendure tracks: TRUE, or INHERIT while tracking is on by default
+      const trackedFlags = (await this.tracksInventoryByDefault(ctx))
+        ? [GlobalFlag.TRUE, GlobalFlag.INHERIT]
+        : [GlobalFlag.TRUE];
       const result = await this.connection
         .getRepository(ctx, ProductVariant)
         .createQueryBuilder('pv')
@@ -132,12 +138,12 @@ export class StockMonitoringService
         .setParameters({ globalThreshold: this.options.globalThreshold })
         .where('pv.deletedAt IS NULL')
         .andWhere('pv.enabled = :enabled', { enabled: true })
-        // A double-quoted "FALSE" is a column identifier on Postgres, so bind it as a string param
-        .andWhere('pv.trackInventory != :noTrack', { noTrack: 'FALSE' })
+        // Bind the flags as string params: a double-quoted "TRUE" is a column identifier on Postgres
+        .andWhere('pv.trackInventory IN (:...trackedFlags)', { trackedFlags })
         .groupBy('pv.id')
         // Repeat the expressions instead of the SELECT aliases: Postgres rejects aliases in HAVING
         .having(
-          'COALESCE(SUM(sl.stockOnHand - sl.stockAllocated), 0) < COALESCE(pv.customFieldsStockmonitoringthreshold, :globalThreshold)'
+          'COALESCE(SUM(sl.stockOnHand - sl.stockAllocated), 0) < COALESCE(pv.customFieldsStockmonitoringthreshold, :globalThreshold)',
         )
         .limit(limit)
         .orderBy('availableStock', 'ASC')
@@ -148,12 +154,12 @@ export class StockMonitoringService
     const variants = await this.variantService.findByIds(ctx, variantIds);
     // findByIds does not preserve input order, so re-sort to match the cached ASC order
     const idOrder = new Map(
-      variantIds.map((id, index) => [id.toString(), index])
+      variantIds.map((id, index) => [id.toString(), index]),
     );
     variants.sort(
       (a, b) =>
         (idOrder.get(a.id.toString()) ?? 0) -
-        (idOrder.get(b.id.toString()) ?? 0)
+        (idOrder.get(b.id.toString()) ?? 0),
     );
     return variants;
   }
@@ -163,11 +169,11 @@ export class StockMonitoringService
    */
   async handleStockMonitoringJob(
     ctx: RequestContext,
-    jobData: StockMonitoringJobData
+    jobData: StockMonitoringJobData,
   ): Promise<void> {
     const stockLevels = await this.stockLevelService.getAvailableStock(
       ctx,
-      jobData.variantId
+      jobData.variantId,
     );
     const stockAfterAdjustment =
       stockLevels.stockOnHand - stockLevels.stockAllocated;
@@ -179,8 +185,12 @@ export class StockMonitoringService
     if (!variant) {
       Logger.error(
         `Variant ${jobData.variantId} not found while handling stock monitoring job`,
-        loggerCtx
+        loggerCtx,
       );
+      return;
+    }
+    if (!(await this.tracksInventory(ctx, variant))) {
+      // Stock of untracked variants doesn't change, so it can't drop below a threshold
       return;
     }
     const threshold =
@@ -195,10 +205,36 @@ export class StockMonitoringService
           ctx,
           variant,
           stockBeforeAdjustment,
-          stockAfterAdjustment
-        )
+          stockAfterAdjustment,
+        ),
       );
     }
+  }
+
+  /**
+   * Whether Vendure tracks the inventory of this variant.
+   */
+  private async tracksInventory(
+    ctx: RequestContext,
+    variant: ProductVariant,
+  ): Promise<boolean> {
+    if (variant.trackInventory === GlobalFlag.INHERIT) {
+      return this.tracksInventoryByDefault(ctx);
+    }
+    return variant.trackInventory === GlobalFlag.TRUE;
+  }
+
+  /**
+   * Whether Vendure tracks the inventory of variants set to `INHERIT`.
+   * Reads `GlobalSettings.trackInventory`. It is deprecated in favour of `Channel.trackInventory`,
+   * but Vendure's `StockMovementService` still uses it to decide whether stock levels change, so we use it too.
+   */
+  private async tracksInventoryByDefault(
+    ctx: RequestContext,
+  ): Promise<boolean> {
+    const { trackInventory } =
+      await this.globalSettingsService.getSettings(ctx);
+    return trackInventory;
   }
 
   private getCacheKey(ctx: RequestContext): string {

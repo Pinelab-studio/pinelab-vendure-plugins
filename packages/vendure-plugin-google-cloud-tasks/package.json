@@ -3,7 +3,7 @@
   "version": "2.2.0",
   "description": "Vendure plugin for using worker jobs with Google Cloud Tasks",
   "author": "Martijn van de Brug <martijn@pinelab.studio>",
-  "homepage": "https://plugins.pinelab.studio/",
+  "homepage": "https://engineering.pinelab.studio/",
   "repository": "https://github.com/Pinelab-studio/pinelab-vendure-plugins",
   "license": "MIT",
   "private": false,
@@ -22,7 +22,7 @@
     "build": "rimraf dist && tsc",
     "test": "vitest run",
     "start": "nodemon --watch src --ext ts --exec ts-node --transpile-only test/dev-server.ts",
-    "lint": "echo 'No linting configured'"
+    "lint": "biome check ."
   },
   "dependencies": {
     "@google-cloud/tasks": "^5.4.0",

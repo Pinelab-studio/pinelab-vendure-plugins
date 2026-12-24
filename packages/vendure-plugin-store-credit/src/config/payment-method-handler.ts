@@ -1,13 +1,13 @@
 import {
-  PaymentMethodHandler,
   CreatePaymentResult,
-  SettlePaymentResult,
-  LanguageCode,
   ID,
+  LanguageCode,
+  PaymentMethodHandler,
+  SettlePaymentResult,
   UserInputError,
 } from '@vendure/core';
-import { WalletService } from '../services/wallet.service';
 import { asError } from 'catch-unknown';
+import { WalletService } from '../services/wallet.service';
 
 let walletService: WalletService;
 
@@ -27,45 +27,51 @@ export const storeCreditPaymentHandler = new PaymentMethodHandler({
     ctx,
     order,
     amount,
-    args,
-    metadata
+    _args,
+    metadata,
   ): Promise<CreatePaymentResult> => {
     if (!metadata.walletId && !metadata.giftCardCode) {
       throw new Error(
-        'Wallet ID or Gift Card Code is required as input metadata'
+        'Wallet ID or Gift Card Code is required as input metadata',
       );
     }
-    const metadataAmount = metadata.amount
-      ? parseInt(metadata.amount as string)
-      : amount;
-    if (isNaN(metadataAmount)) {
-      throw new UserInputError('Invalid number in metadata.amount');
+    const paymentAmount =
+      metadata.amount === undefined
+        ? amount
+        : typeof metadata.amount === 'string' ||
+            typeof metadata.amount === 'number'
+          ? Number(metadata.amount)
+          : NaN;
+    if (!Number.isInteger(paymentAmount) || paymentAmount <= 0) {
+      throw new UserInputError('Payment amount must be a positive integer');
     }
-    if (metadataAmount > amount) {
+    if (paymentAmount > amount) {
       throw new UserInputError(
-        `You can not pay more than the order total of ${amount}`
+        `You can not pay more than the order total of ${amount}`,
       );
     }
-    amount = metadataAmount ?? amount;
+    const { giftCardCode, ...paymentMetadata } = metadata;
     try {
-      await walletService.payWithStoreCredit(
+      const walletId = await walletService.payWithStoreCredit(
         ctx,
         order,
-        amount,
+        paymentAmount,
         // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-        metadata
+        metadata,
       );
       return {
-        amount,
+        amount: paymentAmount,
         state: 'Settled',
-        metadata,
+        metadata: giftCardCode
+          ? { walletId }
+          : { ...paymentMetadata, walletId },
       };
     } catch (err) {
       return {
-        amount,
+        amount: paymentAmount,
         state: 'Declined' as const,
         errorMessage: asError(err).message,
-        metadata,
+        metadata: giftCardCode ? {} : paymentMetadata,
       };
     }
   },

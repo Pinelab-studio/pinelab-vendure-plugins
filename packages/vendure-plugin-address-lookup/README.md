@@ -1,6 +1,6 @@
 # Vendure Address Lookup
 
-## [Official documentation here](https://plugins.pinelab.studio/plugin/vendure-plugin-address-lookup)
+## [Official documentation here](https://engineering.pinelab.studio/plugin/vendure-plugin-address-lookup)
 
 This Vendure plugin allows you to lookup addresses based on postalcode, housenumber and/or streetname.
 
@@ -30,10 +30,6 @@ This Vendure plugin allows you to lookup addresses based on postalcode, housenum
         ],
       }),
       DefaultSearchPlugin,
-      AdminUiPlugin.init({
-        port: 3002,
-        route: 'admin',
-      }),
     ],
 ```
 

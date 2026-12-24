@@ -9,7 +9,7 @@
     "cross-sell"
   ],
   "author": "Martijn van de Brug <martijn@pinelab.studio>",
-  "homepage": "https://plugins.pinelab.studio/",
+  "homepage": "https://engineering.pinelab.studio/",
   "repository": "https://github.com/Pinelab-studio/pinelab-vendure-plugins",
   "license": "MIT",
   "private": false,
@@ -28,7 +28,7 @@
     "start": "yarn ts-node test/dev-server.ts",
     "generate": "graphql-codegen --config codegen.yml",
     "test": "vitest run --bail 1",
-    "lint": "eslint ."
+    "lint": "biome check ."
   },
   "dependencies": {
     "catch-unknown": "^2.0.0",

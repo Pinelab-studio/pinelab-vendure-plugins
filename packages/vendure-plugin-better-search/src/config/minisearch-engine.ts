@@ -32,8 +32,8 @@ export class MinisearchEngine implements SearchEngine<MinisearchIndex> {
         field === 'id'
           ? record.id
           : field === 'document'
-          ? record.document
-          : record.document[field],
+            ? record.document
+            : record.document[field],
       searchOptions: {
         ...this.options,
         boost: this.options.boost ?? {
@@ -51,7 +51,7 @@ export class MinisearchEngine implements SearchEngine<MinisearchIndex> {
   async createIndex(
     _ctx: RequestContext,
     documents: SearchDocument[],
-    indexedFields: string[]
+    indexedFields: string[],
   ): Promise<MinisearchIndex> {
     const fields = [...new Set(indexedFields)];
     const index = new MiniSearch<StoredDocument>(this.indexOptions(fields));
@@ -63,7 +63,7 @@ export class MinisearchEngine implements SearchEngine<MinisearchIndex> {
   async updateDocuments(
     _ctx: RequestContext,
     searchIndex: MinisearchIndex,
-    documents: SearchDocument[]
+    documents: SearchDocument[],
   ): Promise<MinisearchIndex> {
     const { index } = searchIndex;
     index.discardAll(documents.filter((d) => index.has(d.id)).map((d) => d.id));
@@ -76,14 +76,14 @@ export class MinisearchEngine implements SearchEngine<MinisearchIndex> {
     _ctx: RequestContext,
     searchIndex: MinisearchIndex,
     variantIds: ID[],
-    productIds: ID[]
+    productIds: ID[],
   ): Promise<MinisearchIndex> {
     const variants = new Set(variantIds.map(String));
     const products = new Set(productIds.map(String));
     searchIndex.index.discardAll(
       this.storedDocuments(searchIndex)
         .filter((d) => variants.has(d.id) || products.has(d.productId))
-        .map((d) => d.id)
+        .map((d) => d.id),
     );
     return searchIndex;
   }
@@ -92,7 +92,7 @@ export class MinisearchEngine implements SearchEngine<MinisearchIndex> {
   async getDocuments(
     searchIndex: MinisearchIndex,
     skip: number,
-    take: number
+    take: number,
   ): Promise<Record<string, unknown>[]> {
     return this.storedDocuments(searchIndex)
       .slice(skip, skip + take)
@@ -103,7 +103,7 @@ export class MinisearchEngine implements SearchEngine<MinisearchIndex> {
   async search(
     _ctx: RequestContext,
     searchIndex: MinisearchIndex,
-    term: string
+    term: string,
   ): Promise<BetterSearchDocument[]> {
     const hits = searchIndex.index.search(term, {
       prefix: true,
@@ -146,7 +146,7 @@ export class MinisearchEngine implements SearchEngine<MinisearchIndex> {
   searchSuggestions(
     _ctx: RequestContext,
     searchIndex: MinisearchIndex,
-    term: string
+    term: string,
   ): SearchSuggestion[] {
     const suggestions = new Set<string>();
     const hits = searchIndex.index.search(term, { fuzzy: false, prefix: true });
@@ -182,7 +182,7 @@ export class MinisearchEngine implements SearchEngine<MinisearchIndex> {
       indexedFields: data.indexedFields,
       index: MiniSearch.loadJSON<StoredDocument>(
         JSON.stringify(data.index),
-        this.indexOptions(data.indexedFields)
+        this.indexOptions(data.indexedFields),
       ),
     };
   }
@@ -190,7 +190,7 @@ export class MinisearchEngine implements SearchEngine<MinisearchIndex> {
   /** Extracts complete documents from the stored payload. */
   private storedDocuments(searchIndex: MinisearchIndex): SearchDocument[] {
     return Object.values(searchIndex.index.toJSON().storedFields).map(
-      (fields) => fields.document as SearchDocument
+      (fields) => fields.document as SearchDocument,
     );
   }
 }

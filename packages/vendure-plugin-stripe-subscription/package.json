@@ -3,7 +3,7 @@
   "version": "2.12.1",
   "description": "Vendure plugin for selling subscriptions via Stripe",
   "author": "Martijn van de Brug <martijn@pinelab.studio>",
-  "homepage": "https://plugins.pinelab.studio/",
+  "homepage": "https://engineering.pinelab.studio/",
   "repository": "https://github.com/Pinelab-studio/pinelab-vendure-plugins",
   "license": "MIT",
   "private": false,
@@ -24,7 +24,7 @@
     "test": "vitest run --bail 1",
     "start": "yarn ts-node test/dev-server.ts",
     "generate": "graphql-codegen",
-    "lint": "echo 'No linting configured'"
+    "lint": "biome check ."
   },
   "dependencies": {
     "date-fns": "2.29.3",
