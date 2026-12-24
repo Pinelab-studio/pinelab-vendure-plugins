@@ -16,6 +16,7 @@ import {
   MutationCreateWalletArgs,
   MutationRefundPaymentToStoreCreditArgs,
   QueryGiftCardWalletsArgs,
+  QueryWalletArgs,
   WalletAdjustment,
 } from './generated/graphql';
 
@@ -76,6 +77,16 @@ export class AdminResolver {
       shouldCreateRefundEntity: true,
       reason: args.input.reason,
     });
+  }
+
+  @Query()
+  @Allow(Permission.ReadCustomer)
+  wallet(
+    @Ctx() ctx: RequestContext,
+    @Args() args: QueryWalletArgs,
+    @Relations({ entity: Wallet }) relations: RelationPaths<Wallet>,
+  ) {
+    return this.walletService.findOne(ctx, args.id, relations);
   }
 
   @Query()

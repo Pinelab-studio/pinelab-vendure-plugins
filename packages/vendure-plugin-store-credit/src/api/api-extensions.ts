@@ -60,7 +60,6 @@ export const commonApiExtension = gql`
   }
 
   extend type Query {
-    wallet(id: ID!): Wallet!
     walletByCode(code: String!): Wallet
   }
 `;
@@ -101,6 +100,7 @@ export const adminApiExtensions = gql`
   }
 
   extend type Query {
+    wallet(id: ID!): Wallet!
     giftCardWallets(options: WalletListOptions): WalletList!
   }
 `;

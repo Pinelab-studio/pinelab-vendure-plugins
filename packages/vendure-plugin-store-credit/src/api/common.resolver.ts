@@ -3,7 +3,6 @@ import {
   ActiveOrderService,
   Ctx,
   Customer,
-  ID,
   PaginatedList,
   Permission,
   RelationPaths,
@@ -56,15 +55,6 @@ export class CommonResolver {
       args.options || undefined,
       relations,
     );
-  }
-
-  @Query()
-  async wallet(
-    @Ctx() ctx: RequestContext,
-    @Args() args: { id: ID },
-    @Relations({ entity: Wallet }) relations: RelationPaths<Wallet>,
-  ) {
-    return this.walletService.findOne(ctx, args.id, relations);
   }
 
   /**
