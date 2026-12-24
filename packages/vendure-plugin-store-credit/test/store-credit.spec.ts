@@ -390,6 +390,29 @@ describe('Order with store credit payment', () => {
     },
   );
 
+  it('Declines payment with both a wallet ID and a gift card code without debiting the wallet', async () => {
+    const { wallet: before } = await adminClient.query(
+      GET_WALLET_WITH_ADJUSTMENTS,
+      { id: 1 },
+    );
+    const { addPaymentToOrder } = await shopClient.query(AddPaymentToOrder, {
+      input: {
+        method: 'store-credit',
+        metadata: { walletId: 1, giftCardCode: 'UNRECOGNIZED', amount: 50 },
+      },
+    });
+    expect(addPaymentToOrder.errorCode).toBe('PAYMENT_DECLINED_ERROR');
+    const { wallet: after } = await adminClient.query(
+      GET_WALLET_WITH_ADJUSTMENTS,
+      { id: 1 },
+    );
+    expect(after.balance).toBe(before.balance);
+    expect(after.adjustments.totalItems).toBe(before.adjustments.totalItems);
+    expect(addPaymentToOrder.paymentErrorMessage).toBe(
+      'Provide either a wallet ID or a gift card code, not both',
+    );
+  });
+
   it('Should partially pay for order with store-credit using amount input', async () => {
     const { wallet: walletBefore } = await adminClient.query(
       GET_WALLET_WITH_ADJUSTMENTS,

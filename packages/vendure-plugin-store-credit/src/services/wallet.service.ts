@@ -435,6 +435,11 @@ export class WalletService implements OnApplicationBootstrap {
     if (!Number.isInteger(amount) || amount <= 0) {
       throw new UserInputError('Payment amount must be a positive integer');
     }
+    if (metadata.walletId && metadata.giftCardCode) {
+      throw new UserInputError(
+        'Provide either a wallet ID or a gift card code, not both',
+      );
+    }
     if (metadata.walletId) {
       const walletId = metadata.walletId as ID;
       if (
