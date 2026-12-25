@@ -2,7 +2,14 @@
   "extends": "../../tsconfig.json",
   "compilerOptions": {
     "outDir": "dist",
+    "jsx": "react-jsx",
     "types": ["node"]
   },
-  "include": ["src/"]
+  "include": ["src/"],
+  "exclude": ["src/gql", "src/dashboard", "src/**/*.spec.ts"],
+  "references": [
+    {
+      "path": "./tsconfig.dashboard.json"
+    }
+  ]
 }

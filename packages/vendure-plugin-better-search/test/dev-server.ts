@@ -1,9 +1,4 @@
-import {
-  DefaultLogger,
-  DefaultSearchPlugin,
-  LogLevel,
-  mergeConfig,
-} from '@vendure/core';
+import { VendureConfig } from '@vendure/core';
 import {
   createTestEnvironment,
   registerInitializer,
@@ -11,24 +6,13 @@ import {
 } from '@vendure/testing';
 import dotenv from 'dotenv';
 import { initialData } from '../../test/src/initial-data';
-import { BetterSearchPlugin } from '../src';
-import { searchConfig } from './search-config';
+import { config } from './vendure-config';
 
 // eslint-disable-next-line @typescript-eslint/no-floating-promises
 (async () => {
   dotenv.config();
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const { testConfig } = require('@vendure/testing');
   registerInitializer('sqljs', new SqljsInitializer('__data__'));
-  const config = mergeConfig(testConfig, {
-    logger: new DefaultLogger({ level: LogLevel.Debug }),
-    apiOptions: {
-      adminApiPlayground: {},
-      shopApiPlayground: {},
-    },
-    plugins: [BetterSearchPlugin.init(searchConfig), DefaultSearchPlugin],
-  });
-  const { server } = createTestEnvironment(config);
+  const { server } = createTestEnvironment(config as Required<VendureConfig>);
   await server.init({
     initialData,
     productsCsvPath: './test/search-products.csv',
