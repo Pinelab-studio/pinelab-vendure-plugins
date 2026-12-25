@@ -4,9 +4,9 @@ import { getPlugins } from '../src/utils/plugins.ts';
 
 /** Refresh npm popularity separately from builds, preserving the snapshot on API errors. */
 async function refreshPluginDownloads() {
-  const plugins = (await getPlugins()).sort((a, b) =>
-    a.name.localeCompare(b.name),
-  );
+  const plugins = (await getPlugins())
+    .filter((plugin) => plugin.kind === 'npm')
+    .sort((a, b) => a.name.localeCompare(b.name));
   const downloads: Record<string, number> = {};
   for (const [index, plugin] of plugins.entries()) {
     // Scoped npm packages require individual requests. Avoid concurrent API traffic.
