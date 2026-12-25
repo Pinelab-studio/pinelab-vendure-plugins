@@ -54,15 +54,15 @@ _Enjoying our free knowledge and plugins? [Consider leaving us a review.](https:
     .map((plugin) => (
       <article
         className="card plugin-card"
-        data-catalog-keywords={JSON.stringify(plugin.data.pluginSearchTerms)}
+        data-catalog-keywords={plugin.data.pluginMetadata && JSON.stringify(plugin.data.pluginSearchTerms)}
         data-catalog-search={[
           plugin.data.title,
           ...plugin.data.pluginSearchTerms,
         ].join(' ')}
-        style={{ '--plugin-color': pluginIcons[plugin.id.slice(7)].color }}
+        style={{ '--plugin-color': pluginIcons[plugin.id.slice(7)]?.color ?? 'var(--brand)' }}
       >
         <div className="plugin-card-icon" aria-hidden="true">
-          {pluginIcons[plugin.id.slice(7)].logo ? (
+          {pluginIcons[plugin.id.slice(7)]?.logo ? (
             <img
               src={`/icons/${pluginIcons[plugin.id.slice(7)].logo}`}
               alt=""
@@ -71,7 +71,7 @@ _Enjoying our free knowledge and plugins? [Consider leaving us a review.](https:
               height="48"
             />
           ) : (
-            <Icon name={pluginIcons[plugin.id.slice(7)].icon} size="2rem" />
+            <Icon name={pluginIcons[plugin.id.slice(7)]?.icon ?? 'puzzle'} size="2rem" />
           )}
         </div>
         <h3>

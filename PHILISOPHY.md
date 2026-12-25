@@ -1,25 +1,23 @@
 # Pinelab Plugin Philosophy
 
-Writing code is getting easier. Building something that works reliably in production still takes time. Our plugins provide the tested building blocks, so each project doesn't have to start from scratch.
+## Copy, configure, own
 
-## Open for extension, closed for modification
+Writing code is getting easier. Learning what works reliably in production still takes time. We share production-tested Vendure features so you can start with working code and tests instead of a blank file.
 
-You should be able to adapt a plugin without changing its source code. Configuration, strategies, and hooks let the **consumer**—the project using the plugin—add its own behavior.
+Copy the plugin folder into your Vendure project, register it in your configuration and run its tests. From then on, **your team maintains the copy**. Check the Vendure versions listed in its README and run the tests again when you upgrade Vendure.
 
-Think **"send orders to a fulfillment platform"**, not **"send orders to MyParcel."**
+## Open for modification
 
-- The plugin handles the shared workflow: background jobs, retries, tracking progress, and showing results in the Dashboard.
-- The consumer maps a Vendure order to the object the platform expects and sends it using its own API credentials.
-- If the platform changes its API or the project adds a custom field, the consumer updates that mapping or integration. The plugin stays the same.
+Edit the code to fit your project. For example, if your warehouse needs another field on an order, change the mapping and add a test for it. You shouldn't have to wait for us to release a new configuration option.
 
-The goal is fewer plugin upgrades. A change to your business rules or an external API shouldn't require a new plugin version. Upgrade when the framework itself needs a bug fix, security fix, Vendure compatibility update, or an improvement you need.
+We use Vendure's built-in services and extension points and prefer code you can read and change over abstractions designed to support every possible integration.
 
-## Keep it simple
+## One folder, one feature
 
-- Reuse what Vendure already provides.
-- Keep project-specific rules, field mappings, and provider choices in the consumer.
-- Add extension points for real needs, not every possible future use case. A strategy supplies replaceable behavior; a hook runs your code at a defined point in the workflow.
-- Test the shared workflow independently of any one project's integration.
-- Explain what the plugin does, how to use it, and how to extend it. Include working examples and make failure behavior clear.
+The implementation, tests, examples, maintenance instructions and MIT license travel together. You don't need our repository, shared utilities or another Pinelab plugin to use the feature. Our [recipes](https://engineering.pinelab.studio/recipes/) show how to put building blocks together.
 
-Plugins are building blocks, not always complete features. Our [recipes](https://engineering.pinelab.studio/recipes/) show how to put them together.
+## Share improvements, not upgrade cycles
+
+Copy-in plugins have no npm releases or plugin versions. We share fixes in this repository. Use Git history to see what changed and decide which improvements to bring into your project. Updates never overwrite your changes. If you fix an issue, please [tell us](https://github.com/Pinelab-studio/pinelab-vendure-plugins/issues) so others benefit too.
+
+Existing npm plugins keep their published installation instructions and release process until we migrate them individually.
