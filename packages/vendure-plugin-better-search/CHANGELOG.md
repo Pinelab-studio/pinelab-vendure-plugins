@@ -1,3 +1,7 @@
+# 1.3.0 (2026-12-25)
+
+- Full parity with Vendure search filters.
+
 # 1.1.0 (2026-10-27)
 
 - Fix missing product images after partial search index updates.
