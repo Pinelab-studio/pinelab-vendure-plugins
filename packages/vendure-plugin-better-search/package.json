@@ -25,6 +25,7 @@
     "serve": "nodemon --exec ts-node --swc test/dev-server.ts",
     "generate": "graphql-codegen",
     "test": "vitest run --bail 1",
+    "benchmark:search": "node --expose-gc -r ts-node/register/transpile-only test/search.benchmark.ts",
     "lint": "biome check ."
   },
   "dependencies": {

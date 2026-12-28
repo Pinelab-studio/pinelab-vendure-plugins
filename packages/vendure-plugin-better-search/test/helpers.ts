@@ -66,7 +66,7 @@ export const CREATE_CHANNEL = gql`
 
 export const GET_PRODUCTS = gql`
   query GetProducts {
-    products {
+    products(options: { take: 100 }) {
       items {
         id
         slug

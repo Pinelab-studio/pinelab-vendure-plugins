@@ -67,15 +67,21 @@ beforeAll(async () => {
     },
     plugins: [
       BetterSearchPlugin.init({
-        indexAdditionalFields: (_ctx, _variants, mapped) => {
+        indexAdditionalFields: (ctx, _variants, mapped) => {
           return {
             indexedFields: [...mapped.indexedFields, 'myCustomIndexablefield'],
-            documents: mapped.documents.map((document) => ({
-              ...document,
-              myCustomIndexablefield: 'someStringThatIsUnique', // this will be searchable
-              assetThumbnail: 'storedonlythumbnailtoken', // this is only stored
-              privateSearchValue: 'not-exposed',
-            })),
+            documents: mapped.documents
+              .filter(
+                (d) =>
+                  ctx.channel.token === 'relevance' ||
+                  !d.sku.startsWith('RIVAL'),
+              )
+              .map((document) => ({
+                ...document,
+                myCustomIndexablefield: 'someStringThatIsUnique', // this will be searchable
+                assetThumbnail: 'storedonlythumbnailtoken', // this is only stored
+                privateSearchValue: 'not-exposed',
+              })),
           };
         },
         exposeAdditionalGraphqlFields: {
@@ -196,7 +202,7 @@ describe('Additional GraphQL fields', () => {
   });
 });
 
-describe('Relevance', () => {
+describe('Relevance > Existing relevance guarantees', () => {
   it('searches a custom static field configured through the plugin mapper', async () => {
     const { items } = await search('someStringThatIsUnique');
     expect(items.length).toBeGreaterThan(0);
@@ -355,6 +361,148 @@ describe('Relevance', () => {
   });
 });
 
+describe('Relevance', () => {
+  const en = LanguageCode.en;
+  const nl = LanguageCode.nl;
+  const nike = 'Nike Running Shoes for Men';
+  const nikeNl = 'Nike hardloopschoenen voor heren';
+
+  beforeAll(async () => {
+    const { createChannel } = await adminClient.query(CREATE_CHANNEL, {
+      input: {
+        code: 'relevance',
+        token: 'relevance',
+        defaultLanguageCode: en,
+        availableLanguageCodes: [en, nl],
+        defaultCurrencyCode: CurrencyCode.USD,
+        availableCurrencyCodes: [CurrencyCode.USD],
+        defaultShippingZoneId: 1,
+        defaultTaxZoneId: 1,
+        pricesIncludeTax: true,
+      },
+    });
+    const { products } = await adminClient.query(GET_PRODUCTS);
+    await adminClient.query(ASSIGN_PRODUCTS_TO_CHANNEL, {
+      input: {
+        channelId: createChannel.id,
+        productIds: products.items.map((p: { id: string }) => p.id),
+      },
+    });
+    const ctx = await server.app
+      .get(RequestContextService)
+      .create({ apiType: 'admin', channelOrToken: 'relevance' });
+    await server.app.get(IndexService).buildIndex(ctx);
+    shopClient.setChannelToken('relevance');
+  }, 30000);
+
+  afterAll(() => shopClient.setChannelToken('e2e-default-channel'));
+
+  describe('Common spelling mistakes', () => {
+    it.each([
+      [en, 'appple', 'Apple'],
+      [en, 'applr', 'Apple'],
+      [en, 'wireles mouse', 'Wireless Mouse'],
+      [en, 'wirrless mouse', 'Wireless Mouse'],
+      [en, 'redd lether shoes', 'Red Leather Shoes'],
+      [en, 'nike runing shoes', nike],
+      [en, 'nikr', nike],
+      [en, 'quasar teleskop', 'Quasar Telescope'],
+      [nl, 'draadloose muis', 'Draadloze muis'],
+      [nl, 'draadloze muiz', 'Draadloze muis'],
+      [nl, 'muiz', 'Draadloze muis'],
+      [nl, 'draadloz muis', 'Draadloze muis'],
+      [nl, 'rode leeren schoenen', 'Rode leren schoenen'],
+      [nl, 'nike hardloopschoen', nikeNl],
+      [nl, 'telescoop', 'Telescoop'],
+      [nl, 'teleskoop', 'Telescoop'],
+    ] as const)('%s: %s ranks %s first', expectFirst);
+  });
+
+  describe('Adjacent character transpositions', () => {
+    it.each([
+      [en, 'aplpe', 'Apple'],
+      [en, 'wireless moues', 'Wireless Mouse'],
+      [en, 'moues', 'Wireless Mouse'],
+      [en, 'nike runnign sho', nike],
+      [en, 'telescpoe', 'Telescope'],
+      [nl, 'mius', 'Draadloze muis'],
+      [nl, 'draadloze mius', 'Draadloze muis'],
+      [nl, 'rode leren schoenne', 'Rode leren schoenen'],
+    ] as const)('%s: %s ranks %s first', expectFirst);
+  });
+
+  describe('Avoiding false positives', () => {
+    it.each([
+      [en, 'bed', 'Red Leather Shoes'],
+      [en, 'usa', 'Wireless Mouse with USB Receiver'],
+      [en, 'mould', 'Wireless Mouse'],
+      [nl, 'mist', 'Draadloze muis'],
+      [en, 'wire zzzzzz', 'Wireless Mouse'],
+    ] as const)('%s: %s excludes %s', async (language, term, excluded) => {
+      expect(await names(language, term)).not.toContain(excluded);
+    });
+  });
+
+  describe('Exact matches versus fuzzy matches', () => {
+    it.each([
+      [en, 'bike', 'Mountain Bike'],
+      [en, 'house', 'Wooden House'],
+      [en, 'apply', 'Apply'],
+      [nl, 'huis', 'Houten huis'],
+      [nl, 'roze', 'Roze leren schoenen'],
+      [nl, 'leren', 'Leren schoenen'],
+      [nl, 'muis', 'Draadloze muis'],
+    ] as const)('%s: %s ranks %s first', expectFirst);
+  });
+
+  describe('Multi-word contextual relevance', () => {
+    it.each([
+      [en, 'wireless house', 'Wireless Mouse'],
+      [en, 'bike running shoes', nike],
+      [nl, 'draadloze huis', 'Draadloze muis'],
+      [nl, 'roze leren schoenen', 'Roze leren schoenen'],
+      [nl, 'rode leren schoenen', 'Rode leren schoenen'],
+    ] as const)('%s: %s ranks %s first', expectFirst);
+  });
+
+  describe('Compound words', () => {
+    it.each([
+      [nl, 'appelbanaan', 'Appel Banaan Sinaasappel'],
+      [nl, 'hardloop schoenen', nikeNl],
+      [nl, 'nike hardloop schoenen', nikeNl],
+    ] as const)('%s: %s ranks %s first', expectFirst);
+  });
+
+  describe('Language isolation', () => {
+    it.each([
+      [en, 'appel', 'Apple'],
+      [nl, 'appel', 'Appel'],
+    ] as const)('%s: %s ranks %s first', expectFirst);
+    it('does not correct against the Dutch index in English', async () => {
+      expect(await names(en, 'draadloose')).toEqual([]);
+    });
+  });
+
+  async function expectFirst(
+    language: LanguageCode,
+    term: string,
+    expected: string,
+  ) {
+    expect((await names(language, term))[0]).toBe(expected);
+  }
+
+  async function names(languageCode: LanguageCode, term: string) {
+    const { search } = await shopClient.query<{
+      search: { items: SearchResultItem[] };
+    }>(
+      SEARCH_QUERY,
+      { input: { term, groupByProduct: true } },
+      { languageCode },
+    );
+    return search.items.map((item) => item.productName);
+  }
+});
+
 describe('Pagination', () => {
   type SearchQueryResult = { search: { items: SearchResultItem[] } };
 
@@ -423,6 +571,11 @@ describe('Pagination', () => {
       (item) => item.productId,
     );
 
+    expect(
+      [...firstPage.search.items, ...secondPage.search.items].every((item) =>
+        /\bap/i.test(item.productName),
+      ),
+    ).toBe(true);
     expect(firstProductIds).toHaveLength(3);
     expect(secondProductIds).toHaveLength(3);
     expect(new Set(firstProductIds).size).toBe(3);
@@ -644,10 +797,12 @@ describe('Multi-channel and multi-language', () => {
     ).inspectSearchIndex;
     expect(indexData.length).toBe(1);
 
-    const wirelessResult = (await shopClient.query(SEARCH_QUERY, {
-      input: { term: 'wireless' },
-    })) as { search: { totalItems: number } };
-    expect(wirelessResult.search.totalItems).toBe(0);
+    for (const term of ['wireless', 'wireles']) {
+      const wirelessResult = await shopClient.query(SEARCH_QUERY, {
+        input: { term },
+      });
+      expect(wirelessResult.search.totalItems).toBe(0);
+    }
   }, 30000);
 
   it('partially updates a shared product across all assigned channels and languages', async () => {

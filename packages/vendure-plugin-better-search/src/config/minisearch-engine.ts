@@ -6,6 +6,7 @@ import {
   SearchEngine,
   SearchSuggestion,
 } from '../types';
+import { searchProducts, typoLimit } from './search-query';
 
 /** Stores arbitrary document fields separately from MiniSearch's internal fields. */
 interface StoredDocument {
@@ -41,8 +42,9 @@ export class MinisearchEngine implements SearchEngine<MinisearchIndex> {
           slug: 1.5,
           description: 1,
         },
-        prefix: this.options.prefix ?? true,
-        fuzzy: this.options.fuzzy ?? 0.2,
+        prefix:
+          this.options.prefix ?? ((_word, i, terms) => i === terms.length - 1),
+        fuzzy: this.options.fuzzy ?? typoLimit,
       },
     };
   }
@@ -105,9 +107,7 @@ export class MinisearchEngine implements SearchEngine<MinisearchIndex> {
     searchIndex: MinisearchIndex,
     term: string,
   ): Promise<BetterSearchDocument[]> {
-    const hits = searchIndex.index.search(term, {
-      prefix: true,
-      fuzzy: 0.3,
+    const hits = searchProducts(searchIndex.index, term, {
       boostDocument: (_id, word, fields) => {
         const document = fields?.document as SearchDocument | undefined;
         return document?.productName === word || document?.slug === word
