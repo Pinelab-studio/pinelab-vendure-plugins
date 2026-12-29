@@ -6,4 +6,4 @@
 
 # Development
 
-Contributions welcome! [Check out our guide on how to contribute, it's easy!](./CONTRIBUTING.md)
+Contributions welcome! Start with the [plugin philosophy](./PHILISOPHY.md) and [coding standards](./CODING_STANDARDS.md).

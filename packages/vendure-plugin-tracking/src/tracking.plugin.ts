@@ -97,17 +97,19 @@ export class TrackingPlugin {
 
   /** Configures the Tracking plugin for the Vendure server and worker. */
   static init(options: TrackingPluginInitOptions): Type<TrackingPlugin> {
-    const jobIds = new Set<string>();
-    for (const { id } of options.analyticsJobs ?? []) {
-      if (!/^[a-z0-9][a-z0-9_-]{0,235}$/.test(id)) {
+    const taskIds = new Set<string>();
+    const checkpointIds = new Set<string>();
+    for (const job of options.analyticsJobs ?? []) {
+      addAnalyticsId(taskIds, job.id);
+      const steps = 'jobs' in job ? job.jobs : [job];
+      if (!steps.length) {
         throw new Error(
-          'TrackingPlugin: Invalid analytics job ID; use 1–236 lowercase ASCII letters, digits, hyphens, or underscores, starting with a letter or digit',
+          `TrackingPlugin: analytics job group ${job.id} is empty`,
         );
       }
-      if (jobIds.has(id)) {
-        throw new Error(`TrackingPlugin: duplicate analytics job ID: ${id}`);
+      for (const step of steps) {
+        addAnalyticsId(checkpointIds, step.id);
       }
-      jobIds.add(id);
     }
     TrackingPlugin.options = {
       utm: {
@@ -119,4 +121,16 @@ export class TrackingPlugin {
     };
     return TrackingPlugin;
   }
+}
+
+function addAnalyticsId(ids: Set<string>, id: string): void {
+  if (!/^[a-z0-9][a-z0-9_-]{0,235}$/.test(id)) {
+    throw new Error(
+      'TrackingPlugin: Invalid analytics job ID; use 1–236 lowercase ASCII letters, digits, hyphens, or underscores, starting with a letter or digit',
+    );
+  }
+  if (ids.has(id)) {
+    throw new Error(`TrackingPlugin: duplicate analytics job ID: ${id}`);
+  }
+  ids.add(id);
 }
