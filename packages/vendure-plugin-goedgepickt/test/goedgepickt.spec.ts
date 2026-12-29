@@ -377,6 +377,7 @@ describe('Goedgepickt plugin', () => {
   });
 
   it('Transition to Shipped, and then to Delivered', async () => {
+    await waitFor(() => orderTransitionEvents.length >= 2);
     const shippedEvent = orderTransitionEvents[0];
     expect(shippedEvent).toBeDefined();
     expect(shippedEvent?.fromState).toBe('PaymentSettled');
