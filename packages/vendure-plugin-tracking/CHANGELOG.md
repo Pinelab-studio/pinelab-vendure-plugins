@@ -1,3 +1,8 @@
+# 2.2.0 (2026-12-29)
+
+- Added ordered analytics job groups and support for multiple SQL setup statements.
+- Added an optional timeout override for each analytics job group.
+
 # 2.1.0 (2026-12-15)
 
 - Added opt-in tracking for custom storefront events, with configurable retention.

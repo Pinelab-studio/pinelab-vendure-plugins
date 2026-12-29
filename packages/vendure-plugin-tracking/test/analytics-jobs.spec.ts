@@ -62,13 +62,65 @@ const auditJob = {
     VALUES (:lastSuccessfulRunStartedAt, :runStartedAt)`,
 };
 
+const nightlyGroup = {
+  id: 'nightly-refresh',
+  schedule: '0 1 * * *',
+  timeout: 7_200_000,
+  jobs: [
+    {
+      id: 'nightly-facts',
+      createOrUpdateSqlTable: [
+        'CREATE TABLE IF NOT EXISTS analytics_nightly_facts (run_start datetime PRIMARY KEY, previous_start datetime)',
+        'CREATE TABLE IF NOT EXISTS analytics_nightly_seed (value integer PRIMARY KEY)',
+        'INSERT OR IGNORE INTO analytics_nightly_seed VALUES (10)',
+      ],
+      transformSql: `INSERT INTO analytics_nightly_facts
+        SELECT :runStartedAt, :lastSuccessfulRunStartedAt FROM analytics_nightly_seed`,
+    },
+    {
+      id: 'nightly-summary',
+      createOrUpdateSqlTable:
+        'CREATE TABLE IF NOT EXISTS analytics_nightly_summary (run_start datetime PRIMARY KEY, previous_start datetime, fact_count integer)',
+      transformSql: `INSERT INTO analytics_nightly_summary
+        SELECT :runStartedAt, :lastSuccessfulRunStartedAt, COUNT(*) FROM analytics_nightly_facts`,
+    },
+  ],
+};
+
+const incrementalGroup = {
+  id: 'incremental-refresh',
+  schedule: '0 1 * * *',
+  jobs: [
+    {
+      id: 'incremental-facts',
+      createOrUpdateSqlTable: [
+        'CREATE TABLE IF NOT EXISTS analytics_incremental_facts (created_at datetime PRIMARY KEY)',
+        'SELECT finish_setup()',
+      ],
+      transformSql: `INSERT INTO analytics_incremental_facts
+        SELECT created_at FROM analytics_incremental_source
+        WHERE (:lastSuccessfulRunStartedAt IS NULL OR created_at >= :lastSuccessfulRunStartedAt)
+          AND created_at < :runStartedAt`,
+    },
+    {
+      id: 'incremental-summary',
+      createOrUpdateSqlTable:
+        'CREATE TABLE IF NOT EXISTS analytics_incremental_summary (created_at datetime PRIMARY KEY)',
+      transformSql: `INSERT INTO analytics_incremental_summary
+        SELECT created_at FROM analytics_incremental_facts
+        WHERE (:lastSuccessfulRunStartedAt IS NULL OR created_at >= :lastSuccessfulRunStartedAt)
+          AND created_at < :runStartedAt`,
+    },
+  ],
+};
+
 const { server } = createTestEnvironment(
   mergeConfig(testConfig, {
     apiOptions: { port: 3141 },
     plugins: [
       DefaultSchedulerPlugin.init(),
       TrackingPlugin.init({
-        analyticsJobs: [factsJob, auditJob],
+        analyticsJobs: [factsJob, auditJob, nightlyGroup, incrementalGroup],
         storefrontEvents: {
           allowedEvents: { page_view: z.object({ slug: z.string() }) },
         },
@@ -97,6 +149,9 @@ beforeEach(async () => {
   await db().query('DROP TABLE IF EXISTS analytics_storefront_events');
   await db().query('DROP TABLE IF EXISTS analytics_setup');
   await db().query('DROP TABLE IF EXISTS analytics_windows');
+  await db().query('DROP TABLE IF EXISTS analytics_nightly_summary');
+  await db().query('DROP TABLE IF EXISTS analytics_nightly_facts');
+  await db().query('DROP TABLE IF EXISTS analytics_nightly_seed');
   await db().query('CREATE TABLE analytics_setup (state text PRIMARY KEY)');
   await db().query(
     'CREATE TABLE analytics_windows (previous_start datetime, run_start datetime PRIMARY KEY)',
@@ -309,12 +364,127 @@ it('advances the checkpoint after a zero-row refresh without advancing other job
   ]);
 });
 
+it('registers one scheduled task that runs multiple setup queries and refreshes the group in order', async () => {
+  await run('nightly-refresh', '2026-01-15T01:00:00Z');
+  expect(await db().query('SELECT * FROM analytics_nightly_summary')).toEqual([
+    {
+      run_start: '2026-01-15 01:00:00.000',
+      previous_start: null,
+      fact_count: 1,
+    },
+  ]);
+  const taskIds = server.app
+    .get(ConfigService)
+    .schedulerOptions.tasks.map(({ id }) => id);
+  expect(
+    taskIds.filter((id) => id.startsWith('tracking-analytics-nightly-')),
+  ).toEqual(['tracking-analytics-nightly-refresh']);
+});
+
+it('overrides the timeout only for the configured group task', () => {
+  const tasks = server.app.get(ConfigService).schedulerOptions.tasks;
+  expect(
+    tasks
+      .filter(
+        ({ id, options }) =>
+          id.startsWith('tracking-analytics-') && options.timeout !== undefined,
+      )
+      .map(({ id, options }) => [id, options.timeout]),
+  ).toEqual([['tracking-analytics-nightly-refresh', 7_200_000]]);
+});
+
+it('includes rows that arrive between step starts in both incremental outputs', async () => {
+  await db().query(
+    'CREATE TABLE analytics_incremental_source (created_at datetime PRIMARY KEY)',
+  );
+  await run(incrementalGroup.id, '2026-01-15T01:00:00Z');
+  const row = { created_at: '2026-01-15 01:00:05.000' };
+  await db().query('INSERT INTO analytics_incremental_source VALUES (?)', [
+    row.created_at,
+  ]);
+  await run(incrementalGroup.id, '2026-01-16T01:00:00Z');
+
+  expect(await db().query('SELECT * FROM analytics_incremental_facts')).toEqual(
+    [row],
+  );
+  expect(
+    await db().query('SELECT * FROM analytics_incremental_summary'),
+  ).toEqual([row]);
+});
+
+it('stops at a failed setup statement without undoing earlier setup or running later steps', async () => {
+  await db().query(
+    'CREATE TABLE analytics_nightly_seed (value integer, extra integer)',
+  );
+  await expect(run(nightlyGroup.id, '2026-01-15T01:00:00Z')).rejects.toThrow(
+    'has 2 columns but 1 values were supplied',
+  );
+  expect(await db().query('SELECT * FROM analytics_nightly_facts')).toEqual([]);
+  await expect(
+    db().query('SELECT * FROM analytics_nightly_summary'),
+  ).rejects.toThrow('no such table');
+
+  await db().query('DROP TABLE analytics_nightly_seed');
+  await run(nightlyGroup.id, '2026-01-15T01:15:00Z');
+  expect(await db().query('SELECT * FROM analytics_nightly_summary')).toEqual([
+    {
+      run_start: '2026-01-15 01:15:00.000',
+      previous_start: null,
+      fact_count: 1,
+    },
+  ]);
+});
+
+it('keeps earlier steps committed and retries each step from its own checkpoint', async () => {
+  await run(nightlyGroup.id, '2026-01-15T01:00:00Z');
+  await db().query(`CREATE TRIGGER reject_nightly_summary BEFORE INSERT ON analytics_nightly_summary
+    BEGIN SELECT RAISE(ABORT, 'summary rejected'); END`);
+  await expect(run(nightlyGroup.id, '2026-01-16T01:00:00Z')).rejects.toThrow(
+    'summary rejected',
+  );
+  expect(
+    await db().query('SELECT COUNT(*) AS count FROM analytics_nightly_facts'),
+  ).toEqual([{ count: 2 }]);
+  expect(
+    await db().query('SELECT COUNT(*) AS count FROM analytics_nightly_summary'),
+  ).toEqual([{ count: 1 }]);
+
+  await db().query('DROP TRIGGER reject_nightly_summary');
+  await run(nightlyGroup.id, '2026-01-17T01:00:00Z');
+  expect(
+    await db().query(
+      'SELECT previous_start FROM analytics_nightly_facts ORDER BY run_start DESC LIMIT 1',
+    ),
+  ).toEqual([{ previous_start: '2026-01-16 01:00:00.000' }]);
+  expect(
+    await db().query(
+      'SELECT previous_start, fact_count FROM analytics_nightly_summary ORDER BY run_start DESC LIMIT 1',
+    ),
+  ).toEqual([{ previous_start: '2026-01-15 01:00:00.000', fact_count: 3 }]);
+});
+
 it('rejects duplicate configured analytics job IDs', () => {
   expect(() =>
     TrackingPlugin.init({
       analyticsJobs: [factsJob, { ...auditJob, id: factsJob.id }],
     }),
   ).toThrow(`duplicate analytics job ID: ${factsJob.id}`);
+});
+
+it('rejects grouped steps that would share a checkpoint with another job', () => {
+  expect(() =>
+    TrackingPlugin.init({
+      analyticsJobs: [factsJob, { ...nightlyGroup, jobs: [factsJob] }],
+    }),
+  ).toThrow(`duplicate analytics job ID: ${factsJob.id}`);
+});
+
+it('rejects groups without any jobs', () => {
+  expect(() =>
+    TrackingPlugin.init({
+      analyticsJobs: [{ ...nightlyGroup, jobs: [] }],
+    }),
+  ).toThrow('analytics job group nightly-refresh is empty');
 });
 
 it.each(['Window-Audit', 'window audit', 'x'.repeat(237)])(

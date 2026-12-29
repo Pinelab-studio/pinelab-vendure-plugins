@@ -14,7 +14,7 @@ export interface TrackingPluginInitOptions {
    * Requires Vendure 3.3+ and a running worker with `DefaultSchedulerPlugin` or an equivalent scheduler.
    * Generate, review, and apply your normal Vendure migration for the checkpoint entity before starting the worker.
    */
-  analyticsJobs?: readonly AnalyticsJob[];
+  analyticsJobs?: readonly (AnalyticsJob | AnalyticsJobGroup)[];
 }
 
 /**
@@ -24,21 +24,20 @@ export interface TrackingPluginInitOptions {
  * `analytics` schema; those names do not restrict permissions. Use your database's SQL dialect and
  * a SQL driver and tables that support transactional writes.
  */
-export interface AnalyticsJob {
+export interface AnalyticsJobStep {
   /**
-   * Unique, stable job ID. Use 1–236 lowercase ASCII letters, digits, hyphens, or underscores,
-   * starting with a letter or digit. Changing it starts a fresh checkpoint without clearing the target table.
+   * Unique, stable checkpoint ID across all standalone jobs and grouped steps. Use 1–236 lowercase
+   * ASCII letters, digits, hyphens, or underscores, starting with a letter or digit. Changing it
+   * starts a fresh checkpoint without clearing the target table.
    */
   id: string;
-  /** Cron expression used by Vendure's scheduler. */
-  schedule: string;
   /**
    * Idempotent setup SQL, such as a guarded CREATE or ALTER, executed before every refresh and outside
-   * its transaction. The driver receives one statement or driver-supported block, not a split script.
+   * its transaction. Each array entry is sent separately and in order; SQL strings are not split.
    * If setup fails, the transform is skipped. Applied schema changes can remain after a refresh fails
    * and do not backfill old rows automatically.
    */
-  createOrUpdateSqlTable: string;
+  createOrUpdateSqlTable: string | readonly string[];
   /**
    * Transactional SQL that defines which rows to refresh. Do not use DDL or transaction-control
    * statements here. `:lastSuccessfulRunStartedAt` (NULL on the first run) and `:runStartedAt` are
@@ -54,4 +53,16 @@ export interface AnalyticsJob {
    * events cannot be recovered.
    */
   transformSql: string;
+}
+
+export interface AnalyticsJob extends AnalyticsJobStep {
+  /** Cron expression used by Vendure's scheduler. */
+  schedule: string;
+}
+
+export interface AnalyticsJobGroup {
+  id: string;
+  schedule: string;
+  timeout?: number | string;
+  jobs: readonly AnalyticsJobStep[];
 }
