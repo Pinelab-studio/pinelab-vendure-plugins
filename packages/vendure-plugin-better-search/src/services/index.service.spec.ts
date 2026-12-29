@@ -747,7 +747,7 @@ describe('IndexService', () => {
       );
 
       expect(result.errors).toEqual([]);
-      expect(result.results).toHaveLength(14);
+      expect(result.results).toHaveLength(24);
       expect(
         result.results.every(({ product }) =>
           product.assetPaths.includes('sample-asset.jpg'),
