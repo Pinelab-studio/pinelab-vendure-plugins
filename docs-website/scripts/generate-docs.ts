@@ -6,7 +6,8 @@ import {
 } from '../src/utils/engineering-docs.ts';
 import { getPlugins } from '../src/utils/plugins.ts';
 
-const github = 'https://github.com/Pinelab-studio/pinelab-vendure-plugins';
+const repository = 'Pinelab-studio/pinelab-vendure-plugins';
+const github = `https://github.com/${repository}`;
 
 /** Refresh disposable Starlight inputs from the canonical package documentation. */
 export async function generatePluginDocs(
@@ -23,7 +24,11 @@ export async function generatePluginDocs(
     const copy = plugin.kind === 'copy-in';
     const folder = `${copy ? 'plugins' : 'packages'}/${plugin.directory}`;
     const instructions = copy
-      ? `Copy [\`${folder}\`](${github}/tree/main/${folder}) into your Vendure project and register the plugin as shown below. You maintain your copy.`
+      ? [
+          `Copy [\`${folder}\`](${github}/tree/main/${folder}) by running this command from your Vendure project root:`,
+          `\`\`\`sh\n# This copies the source files into your project\nnpx giget@latest gh:${repository}/${folder}#main src/plugins/${plugin.directory}\n\`\`\``,
+          'Register the plugin as shown below. You maintain your copy.',
+        ].join('\n\n')
       : `\`\`\`sh\nnpm install ${plugin.name}\n\`\`\``;
     await writeFile(
       new URL('index.md', directory),

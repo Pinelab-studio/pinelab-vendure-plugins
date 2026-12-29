@@ -32,6 +32,12 @@ test('a README alone supplies a searchable copy-in page without npm metadata', a
     page,
     /Copy .*github.com\/Pinelab-studio\/pinelab-vendure-plugins\/tree\/main\/plugins\/greeting/,
   );
+  assert.ok(
+    page.includes(
+      '```sh\n# This copies the source files into your project\n' +
+        'npx giget@latest gh:Pinelab-studio/pinelab-vendure-plugins/plugins/greeting#main src/plugins/greeting\n```',
+    ),
+  );
   assert.doesNotMatch(page, /npm install|pluginMetadata|changelog|npmjs/);
   assert.deepEqual(await readdir(new URL('vendure-plugin-greeting/', output)), [
     'index.md',
