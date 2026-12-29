@@ -40,7 +40,7 @@ export async function startServer(
   options: ContentAutomationPluginOptions,
   port: number,
 ) {
-  registerInitializer('sqljs', new SqljsInitializer('__data__'));
+  registerInitializer('sqljs', new SqljsInitializer(`__data__/${port}`));
   const config = mergeConfig(testConfig, {
     logger: new DefaultLogger({ level: LogLevel.Info }),
     apiOptions: { port },

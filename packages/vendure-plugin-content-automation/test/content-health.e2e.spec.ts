@@ -392,8 +392,8 @@ describe('Content health (e2e)', () => {
   }, 60000);
 
   afterAll(async () => {
-    await mockAgent.close();
-    await server.destroy();
+    await mockAgent?.close();
+    await server?.destroy();
   }, 100000);
 
   it('Should start successfully', () => {
