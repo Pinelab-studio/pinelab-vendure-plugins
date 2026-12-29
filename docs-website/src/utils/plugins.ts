@@ -1,7 +1,14 @@
+import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 
-const packages = new URL('../../../packages/', import.meta.url);
+const repository = new URL('../../../', import.meta.url);
 const excluded = new Set(['test', 'util', '_vendure-plugin-template']);
+const legacySlugs: Record<string, string> = {
+  invoices: 'pinelab-invoice-plugin',
+  'frequently-bought-together': 'pinelab-frequently-bought-together-plugin',
+  'remote-asset-downloader': 'remote-asset-downloader',
+  'vendure-scripts': 'vendure-scripts',
+};
 
 /** Fetch all public GitHub contributors at build time, preserving contribution order. */
 export async function getContributors() {
@@ -34,7 +41,8 @@ export async function getContributors() {
 }
 
 /** Read package documentation without changing or duplicating its source files. */
-export async function getPlugins() {
+export async function getPlugins(root = repository) {
+  const packages = new URL('packages/', root);
   const snapshot = JSON.parse(
     await readFile(
       new URL('../../plugin-downloads.json', import.meta.url),
@@ -42,7 +50,7 @@ export async function getPlugins() {
     ),
   ) as { downloads: Record<string, number> };
   const directories = await readdir(packages, { withFileTypes: true });
-  const plugins = await Promise.all(
+  const npmPlugins = await Promise.all(
     directories
       .filter(
         (directory) => directory.isDirectory() && !excluded.has(directory.name),
@@ -76,6 +84,7 @@ export async function getPlugins() {
         const title = readme.split('\n')[0].replace(/^#\s*/, '').trim();
         return {
           ...pkg,
+          kind: 'npm' as const,
           monthlyDownloads: snapshot.downloads[pkg.name] ?? 0,
           title,
           slug: pkg.name.replace('@pinelab/', ''),
@@ -86,6 +95,54 @@ export async function getPlugins() {
         };
       }),
   );
+  const copies = new URL('plugins/', root);
+  const folders = existsSync(copies)
+    ? await readdir(copies, { withFileTypes: true })
+    : [];
+  const copyPlugins = await Promise.all(
+    folders
+      .filter((folder) => folder.isDirectory())
+      .map(async ({ name }) => {
+        const slug = legacySlugs[name] ?? `vendure-plugin-${name}`;
+        const legacy = npmPlugins.find((plugin) => plugin.slug === slug);
+        const archive = new URL(
+          `docs-website/legacy-changelogs/${slug}.md`,
+          root,
+        );
+        const readme = await readFile(
+          new URL(`${name}/README.md`, copies),
+          'utf8',
+        );
+        const [heading, ...body] = readme.trim().split(/\r?\n/);
+        const description = body
+          .join('\n')
+          .trim()
+          .split(/\n\s*\n/)[0]
+          .replace(/\s+/g, ' ');
+        if (!heading.startsWith('# ') || !description) {
+          throw new Error(
+            `plugins/${name}/README.md needs a title and description`,
+          );
+        }
+        return {
+          kind: 'copy-in' as const,
+          slug,
+          directory: name,
+          title: heading.slice(2).trim(),
+          description,
+          readme,
+          monthlyDownloads: 0,
+          changelog:
+            legacy?.changelog ??
+            (existsSync(archive) ? await readFile(archive, 'utf8') : undefined),
+        };
+      }),
+  );
+  const migrated = new Set(copyPlugins.map((plugin) => plugin.slug));
+  const plugins = [
+    ...copyPlugins,
+    ...npmPlugins.filter((plugin) => !migrated.has(plugin.slug)),
+  ];
   return plugins.sort(
     (a, b) =>
       b.monthlyDownloads - a.monthlyDownloads || a.title.localeCompare(b.title),

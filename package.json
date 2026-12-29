@@ -12,6 +12,7 @@
   ],
   "scripts": {
     "postinstall": "yarn husky install",
+    "check:dependencies": "depcruise --config .dependency-cruiser.cjs plugins",
     "biome:check": "biome check --diagnostic-level=error .",
     "biome:fix": "biome check --write --diagnostic-level=error .",
     "biome:fix:unsafe": "biome check --write --unsafe --diagnostic-level=error .",
@@ -44,6 +45,7 @@
     "@vendure/testing": "3.7.0",
     "aws-sdk": "2.1099.0",
     "copyfiles": "2.4.1",
+    "dependency-cruiser": "18.9.1",
     "dotenv": "16.6.1",
     "gql.tada": "1.9.2",
     "graphql-tag": "2.12.6",

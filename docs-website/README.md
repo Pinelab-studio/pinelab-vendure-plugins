@@ -29,11 +29,11 @@ Run `yarn refresh:downloads` separately to refresh the snapshot, then commit the
 ## Content
 
 - Edit site pages in `src/content/docs/`. Recipes and best practices are fetched from the engineering repository before dev/build into gitignored Markdown files in `src/content/docs/recipes/`, then processed by the same Starlight loader as plugin docs. No custom HTML rendering or transformations are applied.
-- Edit plugin README files, changelogs, and package metadata in their original `../packages/` directories, not in this website. The migration itself does not modify those packages.
+- Edit copy-in documentation in `../plugins/<name>/README.md` (H1 title followed by the description). Edit npm README files, changelogs and package metadata in `../packages/`.
 - `scripts/generate-docs.ts` refreshes the gitignored `src/content/docs/plugin/` directory before every `dev` and `build`. These are disposable build inputs, not a second maintained source. Restart the dev command after editing a package source.
-- Plugin URLs derive from their npm package names with the `@pinelab/` prefix removed, preserving the existing website's slugs. Plugin pages link to the full npm package name and changelog.
-- Generated pages set edit links to the canonical package README/changelog on GitHub.
-- LLM endpoints are intentionally not generated. `/ai-integration/` remains available with guidance on sharing documentation URLs.
+- Copy-in pages use `/plugin/vendure-plugin-<name>/`, except for historical routes in `src/utils/plugins.ts`. They link to the GitHub folder and take precedence over npm pages at the same URL. They are excluded from download refreshes.
+- npm URLs use the package name without `@pinelab/`. When removing a migrated package, preserve its final changelog in `legacy-changelogs/<slug>.md` to keep `/plugin/<slug>/changelog/` available.
+- Both models link to the canonical README in `/resources_index.md`.
 
 ## Design-system workbench
 
@@ -43,5 +43,5 @@ The workbench is hidden from navigation, Pagefind, and the sitemap, and has a `n
 
 ## Validation
 
-No test suite is installed. Run the production build, compare `dist/` paths with the [live sitemap](https://engineering.pinelab.studio/sitemap-0.xml), and smoke-check representative plugin, changelog, guide, and AI integration pages. Review heading anchors and npm links as well as the homepage's `#plugins` section.
+Run `yarn test:docs` for documentation generation and `yarn test` for Playwright homepage tests (requires root dev dependencies and Chromium). Run the production build, compare `dist/` paths with the [live sitemap](https://engineering.pinelab.studio/sitemap-0.xml), and smoke-check representative plugin, changelog, guide, and AI integration pages. Review heading anchors and npm links as well as the homepage's `#plugins` section.
 Use the production preview to check search, mobile navigation, the fixed dark theme, and the default 404 page. Pagefind search is indexed during the production build.

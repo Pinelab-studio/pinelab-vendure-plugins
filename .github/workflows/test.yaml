@@ -47,7 +47,39 @@ jobs:
           cache: 'yarn'
           cache-dependency-path: docs-website/yarn.lock
       - run: yarn install --frozen-lockfile
+      - run: yarn test:docs
       - run: yarn build
+
+  copy_in:
+    name: Copy-in plugins
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: 'yarn'
+      - run: yarn install --frozen-lockfile
+      - run: node --test test/dependencies.test.ts
+      - run: yarn check:dependencies
+      - name: Test fixture and changed copy-in plugins
+        run: |
+          changed=$(git diff --name-only --no-renames HEAD^1 HEAD)
+          shared='^(package\.json|yarn\.lock|tsconfig\.json|\.dependency-cruiser\.cjs|\.github/workflows/test\.yaml)$'
+          changed_dirs=$(cut -d/ -f1,2 <<< "$changed")
+          selected=(test/fixtures/greeting)
+          for plugin in plugins/*; do
+            [[ -d "$plugin" ]] || continue
+            if grep -Eq "$shared" <<< "$changed" || grep -Fxq "$plugin" <<< "$changed_dirs"; then
+              selected+=("$plugin")
+            fi
+          done
+          for plugin in "${selected[@]}"; do
+            echo "Testing $plugin"
+            (cd "$plugin" && TS_NODE_COMPILER_OPTIONS='{"module":"ESNext"}' node --loader ts-node/esm/transpile-only --experimental-specifier-resolution=node --test e2e.spec.ts)
+          done
 
   collect_dirs:
     name: Collect package names

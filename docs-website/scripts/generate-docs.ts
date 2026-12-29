@@ -6,46 +6,61 @@ import {
 } from '../src/utils/engineering-docs.ts';
 import { getPlugins } from '../src/utils/plugins.ts';
 
-const output = new URL('../src/content/docs/plugin/', import.meta.url);
+const github = 'https://github.com/Pinelab-studio/pinelab-vendure-plugins';
 
 /** Refresh disposable Starlight inputs from the canonical package documentation. */
-async function generatePluginDocs() {
+export async function generatePluginDocs(
+  root?: URL,
+  outputDir = new URL('../src/content/docs/plugin/', import.meta.url),
+) {
   // Read everything before replacing generated content so missing sources fail the build.
-  const plugins = await getPlugins();
-  await rm(output, { recursive: true, force: true });
-  await mkdir(output, { recursive: true });
+  const plugins = await getPlugins(root);
+  await rm(outputDir, { recursive: true, force: true });
+  await mkdir(outputDir, { recursive: true });
   for (const plugin of plugins) {
-    const directory = new URL(`${plugin.slug}/`, output);
+    const directory = new URL(`${plugin.slug}/`, outputDir);
     await mkdir(directory, { recursive: true });
-    const metadata = `\`\`\`sh\nnpm install ${plugin.name}\n\`\`\`\n`;
+    const copy = plugin.kind === 'copy-in';
+    const folder = `${copy ? 'plugins' : 'packages'}/${plugin.directory}`;
+    const instructions = copy
+      ? `Copy [\`${folder}\`](${github}/tree/main/${folder}) into your Vendure project and register the plugin as shown below. You maintain your copy.`
+      : `\`\`\`sh\nnpm install ${plugin.name}\n\`\`\``;
     await writeFile(
       new URL('index.md', directory),
       frontmatter({
         title: plugin.title,
         description: plugin.description,
-        pluginReadmeUrl: `https://github.com/Pinelab-studio/pinelab-vendure-plugins/blob/main/packages/${plugin.directory}/README.md`,
-        pluginMonthlyDownloads: plugin.monthlyDownloads,
-        pluginSearchTerms: [plugin.name, ...(plugin.keywords ?? [])],
-        pluginMetadata: {
-          npmUrl: `https://www.npmjs.com/package/${plugin.name}`,
-          changelogUrl: `/plugin/${plugin.slug}/changelog/`,
-          version: plugin.version,
-        },
+        pluginReadmeUrl: `${github}/blob/main/${folder}/README.md`,
+        ...(copy
+          ? {
+              pluginSearchTerms: [plugin.slug, plugin.description],
+            }
+          : {
+              pluginMonthlyDownloads: plugin.monthlyDownloads,
+              pluginSearchTerms: [plugin.name, ...(plugin.keywords ?? [])],
+              pluginMetadata: {
+                npmUrl: `https://www.npmjs.com/package/${plugin.name}`,
+                changelogUrl: `/plugin/${plugin.slug}/changelog/`,
+                version: plugin.version,
+              },
+            }),
         editUrl: false,
       }) +
-        metadata +
+        instructions +
         '\n\n' +
         plugin.readme,
     );
+    if (plugin.changelog === undefined) continue;
+    const packageName = copy ? `@pinelab/${plugin.slug}` : plugin.name;
     await writeFile(
       new URL('changelog.md', directory),
       frontmatter({
         title: `${plugin.title} changelog`,
-        description: `Release history for ${plugin.name}.`,
+        description: `Release history for ${packageName}.`,
         editUrl: false,
         sidebar: { hidden: true },
       }) +
-        `[← Plugin documentation](/plugin/${plugin.slug}/) · [View on npm](https://www.npmjs.com/package/${plugin.name})\n\n` +
+        `[← Plugin documentation](/plugin/${plugin.slug}/) · [View on npm](https://www.npmjs.com/package/${packageName})\n\n` +
         plugin.changelog,
     );
   }
@@ -148,6 +163,8 @@ async function generatePhilosophyDocs() {
   );
 }
 
-await generatePhilosophyDocs();
-await generatePluginDocs();
-await generateRecipeDocs();
+if (import.meta.main) {
+  await generatePhilosophyDocs();
+  await generatePluginDocs();
+  await generateRecipeDocs();
+}

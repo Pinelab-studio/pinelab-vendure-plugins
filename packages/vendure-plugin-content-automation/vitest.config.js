@@ -1,8 +1,10 @@
+import { mkdirSync } from 'node:fs';
 import swc from 'unplugin-swc';
 import { defineConfig } from 'vitest/config';
 
+mkdirSync('__data__', { recursive: true });
+
 export default defineConfig({
-  test: {},
   plugins: [
     // SWC required to support decorators used in test plugins
     // See https://github.com/vitest-dev/vitest/issues/708#issuecomment-1118628479

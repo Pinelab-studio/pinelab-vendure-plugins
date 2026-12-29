@@ -1,22 +1,24 @@
+# Working on Pinelab plugins
+
+Read [the philosophy](./PHILISOPHY.md), [coding standards](./CODING_STANDARDS.md) and [glossary](./GLOSSARY.md) before creating or modifying plugins. Follow the local `pl-best-practices` skill and the plugin's own `AGENTS.md`.
+
+| Situation | Action |
+| --- | --- |
+| New plugin | Always create a copy-in plugin in `plugins/<name>/`. |
+| Small fix to an npm plugin | Keep the existing `packages/` structure and release process. |
+| Substantial change to an npm plugin | Propose migration and obtain confirmation before proceeding. |
+| Change to a copy-in plugin | Follow the copy-in standards. Never publish or version it. |
+
 ## Commands
 
-- All command should be run in a subfolders package: `packages/vendure-plugin-<name>`, because this is a monorepo with independent plugins.
-- `yarn generate` or `yarn codegen` generates the GraphQL schema and API for a plugin. Use this before creating any types yourself.
-- `yarn build` builds a plugin.
-- `npx vite build` builds the React Dashboard for a plugin.
-- `yarn lint` lints the plugin.
-- `yarn test` runs the tests, including e2e tests which might take a few minutes.
+Use Yarn Classic. Install dependencies at the root with `yarn install --frozen-lockfile`. Run `yarn biome:check` and `yarn check:dependencies` there. Development dependencies belong in root `devDependencies`.
 
-## General
+- **Copy-in:** use Node 24 and run the [Node test command](./CODING_STANDARDS.md#testing-copy-in-plugins) from the plugin folder. No workspace, package manifest, shared utilities or extra runtime dependencies.
+- **npm:** run package-specific commands in `packages/<directory>/` (Yarn workspaces). Run `yarn generate` or `yarn codegen` before creating GraphQL types yourself, `yarn build` to build, `npx vite build` for React Dashboard, `yarn lint` and `yarn test` for checks. Package-specific runtime dependencies belong in the package's `dependencies`.
+- **Documentation:** run `yarn install --frozen-lockfile`, `yarn test:docs` and `yarn build` in `docs-website/`.
 
-- Read and apply [Pinelab Plugin Philosophy](./PHILISOPHY.md) before designing, planning, or architecting new plugins.
-- Always read [Pinelab Coding Best Practices](https://plugins.pinelab.studio/best-practices.md) when writing code.
-- This is a monorepo managed with Yarn workspaces (`packages/*`). Each plugin lives under `packages/vendure-plugin-<name>`.
-- Any dev dependencies should be installed in the root `package.json` under `devDependencies`. Any plugin-specific dependencies should be installed in the plugin's `package.json` under `dependencies`.
+## Migration and releases
 
-## Versioning
+Follow the [migration checklist](./CODING_STANDARDS.md#migration-checklist) in order: get confirmation, make the feature self-contained, verify an independent copy, then preserve its documentation URL and release history. Publishing a final npm patch and deprecating the package are separate, explicitly authorized operations. Do not trigger them as part of an edit.
 
-- When asked to bump the version of a package:
-  - Ask the developer whether this is a major, minor or patch version increase.
-  - Increase the version number in the package's `package.json` file.
-  - Ask the developer for a short description of the changes and add those as bullet points in the package's `CHANGELOG.md` file.
+When asked to bump an npm package, ask whether the increase is major, minor or patch and request a short description. Update that package's `package.json` and add the supplied changes as bullets in its `CHANGELOG.md`.
